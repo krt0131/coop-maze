@@ -24,13 +24,33 @@
     font-size:15px; font-weight:700; cursor:pointer; box-shadow:0 6px 0 rgba(0,0,0,.15); transition:transform .1s; }
   .pick:active { transform:translateY(3px); box-shadow:0 3px 0 rgba(0,0,0,.15); }
   .pick .ar { font-size:40px; line-height:1; margin-bottom:4px; }
-  .pick.taken { background:#D9D7D0 !important; color:#9A988F; box-shadow:none; pointer-events:none; }
+  .pick.taken { background:#D9D7D0 !important; color:#9A988F !important; box-shadow:none !important; pointer-events:none; }
+  .pick.taken::before { display:none; }
   .pick.taken .who { display:block; }
   .who { display:none; font-size:12px; font-weight:500; }
-  .p-up { grid-column:2; grid-row:1; background:#FF6B6B; }
-  .p-left { grid-column:1; grid-row:2; background:#7C6CF2; }
-  .p-right { grid-column:3; grid-row:2; background:#FFB547; }
-  .p-down { grid-column:2; grid-row:3; background:#2EC4B6; }
+  .p-up { grid-column:2; grid-row:1; --pc:#FF6B6B; }
+  .p-left { grid-column:1; grid-row:2; --pc:#7C6CF2; }
+  .p-right { grid-column:3; grid-row:2; --pc:#FFB547; }
+  .p-down { grid-column:2; grid-row:3; --pc:#2EC4B6; }
+  /* 고르기 전: 흰 바탕 + 방향 색 테두리·글자 / 고르면: 아래에서부터 방향 색이 차오름 */
+  .pick { position:relative; overflow:hidden; isolation:isolate; background:#fff; color:var(--pc); box-shadow:inset 0 0 0 3px var(--pc), 0 6px 0 rgba(0,0,0,.1); }
+  .pick::before { content:""; position:absolute; inset:0; background:var(--pc); transform:scaleY(0); transform-origin:bottom;
+    transition:transform .32s cubic-bezier(.2,.8,.2,1); z-index:-1; }
+  .pick.sel::before { transform:scaleY(1); }
+  .pick.sel { color:#fff; transition:color .2s .08s; }
+  .pick .selTag { display:none; }
+  #pendInfo { min-height:22px; margin:-18px 0 14px; font-size:15px; font-weight:800; text-align:center; }
+  /* 협동/대결 고르기 + 팀 고르기 */
+  #matchSel, #teamSel { display:flex; gap:6px; background:rgba(0,0,0,.07); border-radius:16px; padding:4px; width:min(88vw,360px); margin-bottom:12px; }
+  #matchSel button, #teamSel button { flex:1; border:0; background:transparent; color:var(--ink); font:inherit; font-size:15px; font-weight:800; padding:10px 0; border-radius:12px; }
+  #matchSel button.sel { background:var(--ink); color:var(--bg); }
+  #matchSel.lock { opacity:.5; pointer-events:none; }
+  #teamSel { display:none; }
+  #teamSel.on { display:flex; }
+  #teamSel button { color:#fff; opacity:.45; font-size:17px; }
+  #teamSel button small { display:block; font-size:11px; font-weight:600; }
+  #teamSel button.sel { opacity:1; box-shadow:0 4px 0 rgba(0,0,0,.18); }
+  #bigArrow.two { font-size:min(30vw,170px,15vh); letter-spacing:.05em; }
   .center { grid-column:2; grid-row:2; display:flex; align-items:center; justify-content:center; font-size:13px; color:var(--muted); text-align:center; white-space:pre-line; }
 
   /* 조작 화면 */
@@ -72,6 +92,8 @@
   #motionBtn.on { display:block; }
   #change { border:0; background:rgba(255,255,255,.2); color:#fff; font:inherit; font-size:13px; padding:8px 14px; border-radius:99px; }
   .shake { animation:shake .3s; }
+  #pad.net #bigArrow { animation:netPulse .5s infinite alternate; }
+  @keyframes netPulse { from{transform:scale(1) rotate(-6deg)} to{transform:scale(1.12) rotate(6deg)} }
   @keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-14px)} 40%{transform:translateX(12px)} 60%{transform:translateX(-8px)} 80%{transform:translateX(5px)} }
 
   /* 테마 선택 */
@@ -89,6 +111,7 @@
     border-radius:0; clip-path:polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
     box-shadow:inset 0 0 18px color-mix(in srgb, var(--pc) 35%, transparent); text-shadow:0 0 10px var(--pc); }
   html[data-theme="neon"] .pick:active { transform:translateY(2px); }
+  html[data-theme="neon"] .pick.sel, html[data-theme="cheong"] .pick.sel { color:#0A0F1E; text-shadow:none; }
   html[data-theme="neon"] .pick.taken { background:#0A0F22 !important; color:#4A5578; border-color:#2A3358; box-shadow:none; text-shadow:none; }
   html[data-theme="neon"] .p-up { --pc:#FF8FB7; } html[data-theme="neon"] .p-left { --pc:#A77BFF; }
   html[data-theme="neon"] .p-right { --pc:#F2B33A; } html[data-theme="neon"] .p-down { --pc:#4CF0C4; }
@@ -153,14 +176,17 @@
 <div id="offline">게임 화면과 연결 중… 같은 Wi-Fi인지 확인해 주세요</div>
 
 <section id="choose" class="screen on">
-  <h1>어느 방향을 맡을까요?</h1>
-  <p>캐릭터를 그 방향으로만 움직일 수 있어요</p>
+  <div id="matchSel"><button data-match="coop">협동</button><button data-match="vs2">2 vs 2</button><button data-match="vs4">4 vs 4</button></div>
+  <div id="teamSel"><button data-team="A" style="background:#FF5A5F">1팀<small></small></button><button data-team="B" style="background:#3B82F6">2팀<small></small></button></div>
+  <h1 id="chooseTitle">어느 방향을 맡을까요?</h1>
+  <p id="chooseSub">캐릭터를 그 방향으로만 움직일 수 있어요</p>
+  <div id="pendInfo"></div>
   <div class="cross">
-    <button class="pick p-up" data-dir="up"><span class="ar">↑</span>위<span class="who">사용 중</span></button>
-    <button class="pick p-left" data-dir="left"><span class="ar">←</span>왼쪽<span class="who">사용 중</span></button>
+    <button class="pick p-up" data-dir="up"><span class="ar">↑</span>위<span class="selTag">선택!</span><span class="who">사용 중</span></button>
+    <button class="pick p-left" data-dir="left"><span class="ar">←</span>왼쪽<span class="selTag">선택!</span><span class="who">사용 중</span></button>
     <div class="center" id="freeCount"></div>
-    <button class="pick p-right" data-dir="right"><span class="ar">→</span>오른쪽<span class="who">사용 중</span></button>
-    <button class="pick p-down" data-dir="down"><span class="ar">↓</span>아래<span class="who">사용 중</span></button>
+    <button class="pick p-right" data-dir="right"><span class="ar">→</span>오른쪽<span class="selTag">선택!</span><span class="who">사용 중</span></button>
+    <button class="pick p-down" data-dir="down"><span class="ar">↓</span>아래<span class="selTag">선택!</span><span class="who">사용 중</span></button>
   </div>
 </section>
 
@@ -208,8 +234,19 @@ if (!pid) {
   try { localStorage.setItem('maze-pid', pid); } catch (e) {}
 }
 
-let myDir = null;
-let slots = { up:null, right:null, down:null, left:null };
+let myDir = null;   // 내 첫 번째 방향 (색·표시용)
+let myDirs = [];    // 내 방향들 (2vs2는 세로 1 + 가로 1)
+let myTeam = '';    // '' 협동 | 'A' 1팀 | 'B' 2팀
+let match = 'coop'; // 'coop' 협동 | 'vs2' 2vs2 | 'vs4' 4vs4 — 서버가 알려줌
+let pickTeam = 'A'; // 자리 고르기 화면에서 보고 있는 팀
+let myKeys = [];    // 서버가 알려 준 내 자리 이름 ('up' 또는 'A_up')
+let pend = [];      // 고르는 중인 방향 (색이 채워짐)
+let joining = false; // 색 채움을 보여주는 동안 중복 입력 막기
+const TEAMC = { A: { name:'1팀', color:'#FF5A5F' }, B: { name:'2팀', color:'#3B82F6' } };
+const VERT = ['up', 'down'], HORI = ['left', 'right'];
+const keyOf = (d, t) => match === 'coop' ? d : `${t}_${d}`;
+const matchKeys = () => match === 'coop' ? ['up','right','down','left'] : ['A','B'].flatMap(t => ['up','right','down','left'].map(d => `${t}_${d}`));
+let slots = {};
 let phase = 'lobby';
 let mode = 'normal'; // 'normal' 일반전 | 'item' 아이템전
 let theme = 'classic'; // 'classic' 크림 | 'neon' 네온 | 'cheong' 청사초롱 — 게임 화면·다른 폰과 함께 바뀜
@@ -238,40 +275,99 @@ function show(id) {
 }
 
 function renderChoose() {
+  // 이미 누가 참가해 있으면 참가 안 한 폰은 모드를 못 바꿈 (서버도 막음)
+  const anyJoined = Object.values(slots).some(Boolean);
+  const canMatch = (phase === 'lobby' || phase === 'result') && !(anyJoined && !myKeys.length);
+  $('matchSel').classList.toggle('lock', !canMatch);
+  for (const b of $('matchSel').children) b.classList.toggle('sel', b.dataset.match === match);
+  const vs = match !== 'coop';
+  $('teamSel').classList.toggle('on', vs);
+  const freeOf = t => ['up','right','down','left'].filter(d => !slots[keyOf(d, t)]).length;
+  if (vs) {
+    for (const b of $('teamSel').children) {
+      const t = b.dataset.team, f = freeOf(t);
+      b.classList.toggle('sel', t === pickTeam);
+      b.querySelector('small').textContent = match === 'vs2' ? `${Math.floor(f / 2)}자리 남음` : `${f}자리 남음`;
+    }
+  }
+  $('chooseTitle').textContent = match === 'vs2' ? '방향 2개를 골라요' : '어느 방향을 맡을까요?';
+  $('chooseSub').textContent = match === 'vs2'
+    ? '위·아래 중 하나 + 왼쪽·오른쪽 중 하나'
+    : vs ? '팀을 고르고, 그 방향으로만 움직여요' : '캐릭터를 그 방향으로만 움직일 수 있어요';
   let free = 0;
   for (const b of document.querySelectorAll('.pick')) {
-    const d = b.dataset.dir;
-    const taken = slots[d] && slots[d] !== pid;
+    const d = b.dataset.dir, k = keyOf(d, pickTeam);
+    const taken = !!slots[k] && !myKeys.includes(k); // 서버는 가명만 주므로 내 자리 목록으로 구분
     b.classList.toggle('taken', !!taken);
+    b.classList.toggle('sel', pend.includes(d));
     if (!taken) free++;
   }
   $('freeCount').textContent = free ? `남은 자리\n${free}개` : '자리가\n꽉 찼어요';
+  // 고른 방향 안내 (2vs2는 두 번째를 고르라고)
+  const pi = $('pendInfo');
+  pi.style.color = vs ? TEAMC[pickTeam].color : 'var(--ink)';
+  if (!pend.length) pi.textContent = '';
+  else if (match === 'vs2' && pend.length === 1) {
+    const need = VERT.includes(pend[0]) ? '왼쪽·오른쪽' : '위·아래';
+    pi.textContent = `${INFO[pend[0]].arrow} ${INFO[pend[0]].label} 선택! 이제 ${need} 중 하나`;
+  } else pi.textContent = `${pend.map(d => `${INFO[d].arrow} ${INFO[d].label}`).join(' + ')} 선택!`;
+}
+
+for (const b of $('matchSel').children) {
+  b.addEventListener('click', async () => {
+    if (b.dataset.match === match) return;
+    buzz(15);
+    const r = await post('/match', { pid, match: b.dataset.match });
+    if (r.match) { match = r.match; pend = []; renderChoose(); }
+    if (r.reason === 'locked') { $('pendInfo').style.color = 'var(--muted)'; $('pendInfo').textContent = '이미 참가한 사람이 있어서 모드를 바꿀 수 없어요'; }
+  });
+}
+for (const b of $('teamSel').children) {
+  b.addEventListener('click', () => { buzz(10); pickTeam = b.dataset.team; pend = []; renderChoose(); });
 }
 
 function renderPad() {
   const i = INFO[myDir];
-  document.documentElement.style.setProperty('--c', dirColor(myDir));
-  document.querySelector('meta[name=theme-color]').content = theme === 'classic' ? i.color : THEME_BAR[theme];
+  const vs = !!myTeam, two = myDirs.length === 2;
+  const col = vs ? TEAMC[myTeam].color : dirColor(myDir);
+  document.documentElement.style.setProperty('--c', col);
+  document.querySelector('meta[name=theme-color]').content = theme === 'classic' ? col : THEME_BAR[theme];
   for (const b of $('themeSel').querySelectorAll('button')) b.classList.toggle('sel', b.dataset.theme === theme);
-  $('role').textContent = `나는 ${i.label} 담당`;
-  $('bigArrow').textContent = i.arrow;
-  $('guide').textContent = motionSeen ? '폰을 흔들면 한 칸 이동!' : `화면을 ${i.to} 쓱 밀어요`;
+  const v = myDirs.find(d => VERT.includes(d)), h = myDirs.find(d => HORI.includes(d));
+  const names = myDirs.map(d => `${INFO[d].arrow} ${INFO[d].label}`).join(' + ');
+  $('role').textContent = vs ? `${TEAMC[myTeam].name} · ${names} 담당` : `나는 ${i.label} 담당`;
+  $('bigArrow').classList.toggle('two', two);
+  $('bigArrow').textContent = two ? INFO[v].arrow + INFO[h].arrow : i.arrow;
+  $('guide').textContent = two
+    ? (motionSeen ? `위아래로 흔들면 ${INFO[v].arrow} · 좌우로 흔들면 ${INFO[h].arrow}` : `화면을 ${INFO[v].arrow} 또는 ${INFO[h].arrow} 쪽으로 밀어요`)
+    : (motionSeen ? '폰을 흔들면 한 칸 이동!' : `화면을 ${i.to} 쓱 밀어요`);
+  if (netOn) {
+    $('bigArrow').textContent = '🕸';
+    $('guide').textContent = motionSeen ? '그물에 걸렸어요! 다같이 흔드세요!' : '그물에 걸렸어요! 화면을 마구 톡톡 두드려요!';
+  }
+  pad.classList.toggle('net', netOn);
   $('motionBtn').classList.toggle('on', !motionSeen);
-  $('status').textContent = PHASE_TEXT[phase] || '';
-  // 대기 중이고 4명이 다 안 모였으면 '지금 시작' 버튼 표시
-  const joined = Object.values(slots).filter(Boolean).length;
-  const canStart = (phase === 'lobby' && joined < 4) || phase === 'result';
+  if (!window.isSecureContext) $('motionBtn').textContent = '⚠ http 주소라 흔들기가 안 돼요 · 화면을 밀어요';
+  $('status').textContent = vs && phase === 'lobby' ? `친구들을 기다리는 중 (${match === 'vs2' ? 4 : 8}명이면 자동 시작)`
+    : vs && phase === 'play' ? '대결 중! 우리 팀이 먼저 탈출하자'
+    : vs && phase === 'result' ? '대결 끝! 🏆' : (PHASE_TEXT[phase] || '');
+  // 대기 중이고 자리가 다 안 찼으면 '지금 시작' 버튼 표시
+  const total = matchKeys().length;
+  const joined = matchKeys().filter(k => slots[k]).length;
+  const canStart = (phase === 'lobby' && joined < total) || phase === 'result';
   $('startBtn').classList.toggle('on', canStart);
-  $('startBtn').firstChild.textContent = phase === 'result' ? '다시 도전' : '지금 시작';
+  $('startBtn').firstChild.textContent = phase === 'result' ? (vs ? '다시 대결' : '다시 도전') : '지금 시작';
   renderPoke();
-  $('startSub').textContent = joined < 4 ? `빈 자리 ${4 - joined}개는 🤖 도우미가 맡아요` : '';
-  // 모드 선택: 대기·결과 화면에서만
+  $('startSub').textContent = joined < total ? `빈 ${vs ? '방향' : '자리'} ${total - joined}개는 🤖 도우미가 맡아요` : '';
+  // 모드 선택: 대기·결과 화면에서만 (대결 아이템전은 부스트·얼리기·뒤죽박죽)
   const canMode = phase === 'lobby' || phase === 'result';
   $('modeSel').classList.toggle('on', canMode);
   for (const b of $('modeSel').children) b.classList.toggle('sel', b.dataset.mode === mode);
+  const itemTxt = vs ? '🚀 5칸 질주 · ❄ 상대 2초 얼리기 · 🔀 상대 3초 방향 반대' : '⭐ 기록 -4초 · ⏳ 타이머 2초 정지 · 🚀 5칸 질주';
+  const vsTxt = vs ? `⚔ ${match === 'vs2' ? '2vs2' : '4vs4'} 대결 · 먼저 2승!` : '';
   $('modeHint').textContent = canMode
-    ? (mode === 'item' ? '⭐ 기록 -4초 · ⏳ 타이머 2초 정지 · 🚀 5칸 질주' : '')
-    : (mode === 'item' ? '🎁 아이템전 진행 중' : '');
+    ? (mode === 'item' ? itemTxt : vsTxt)
+    : (mode === 'item' ? (vs ? '⚔ 대결 · 🎁 아이템전 진행 중' : '🎁 아이템전 진행 중') : vsTxt);
 }
 
 for (const b of $('modeSel').children) {
@@ -297,14 +393,16 @@ for (const b of $('themeSel').querySelectorAll('button')) {
 // ---------- 콕 찌르기: 다른 방향 담당에게 "네 차례야!" ----------
 function renderPoke() {
   const row = $('pokeRow');
-  const others = ['up', 'right', 'down', 'left'].filter(d => d !== myDir);
-  const sig = theme + others.map(d => d + (slots[d] ? 1 : 0)).join();
+  // 같은 팀의 내 방향이 아닌 자리만
+  const others = ['up', 'right', 'down', 'left'].filter(d => !myDirs.includes(d));
+  const filled = d => !!slots[keyOf(d, myTeam)];
+  const sig = theme + myTeam + others.map(d => d + (filled(d) ? 1 : 0)).join();
   if (row.dataset.sig === sig) return;
   row.dataset.sig = sig;
   row.querySelectorAll('.pk').forEach(b => b.remove());
   for (const d of others) {
     const b = document.createElement('button');
-    b.className = 'pk' + (slots[d] ? '' : ' bot');
+    b.className = 'pk' + (filled(d) ? '' : ' bot');
     b.textContent = INFO[d].arrow; b.style.color = dirColor(d);
     b.addEventListener('click', async () => {
       buzz(15);
@@ -330,27 +428,52 @@ function showPoked(from) {
 $('startBtn').addEventListener('click', async () => {
   buzz(30);
   const r = await post('/start', { pid });
-  if (r.reason === 'noslot') setMine(null);
+  if (r.reason === 'noslot') setMine([]);
 });
 
-function setMine(dir) {
-  myDir = dir;
-  if (dir) { renderPad(); show('pad'); }
+// 내 자리 정하기: dirs = 내 방향들, team = '' | 'A' | 'B'
+function setMine(dirs, team = '') {
+  myDirs = dirs || []; myTeam = team || ''; myDir = myDirs[0] || null;
+  if (!myDirs.length) myKeys = [];
+  if (myDir) { pend = []; renderPad(); show('pad'); }
   else { renderChoose(); show('choose'); }
 }
 
+async function join(dirs, btn) {
+  const body = match === 'coop' ? { pid, dir: dirs[0] } : { pid, team: pickTeam, dirs };
+  const r = await post('/join', body);
+  if (r.ok) { buzz(20); myKeys = r.keys || []; setMine(r.keys.map(k => k.includes('_') ? k.slice(2) : k), match === 'coop' ? '' : pickTeam); }
+  else {
+    pend = []; renderChoose();
+    if (r.reason === 'taken' && btn) { btn.classList.add('shake'); setTimeout(() => btn.classList.remove('shake'), 300); }
+  }
+}
 for (const b of document.querySelectorAll('.pick')) {
   b.addEventListener('click', async () => {
     enableMotion(); // iPhone은 버튼을 누른 그 순간에 센서 권한을 물어야 해서 맨 먼저 호출
-    const r = await post('/join', { pid, dir: b.dataset.dir });
-    if (r.ok) { buzz(20); setMine(r.dir); }
-    else if (r.reason === 'taken') { b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 300); }
+    const d = b.dataset.dir;
+    if (b.classList.contains('taken') || joining) return;
+    buzz(15);
+    if (match !== 'vs2') {
+      // 고른 게 보이도록 잠깐 색을 채운 뒤 입장
+      pend = [d]; renderChoose();
+      joining = true; await new Promise(r => setTimeout(r, 450)); joining = false;
+      return join([d], b);
+    }
+    // 2vs2: 세로 하나 + 가로 하나. 같은 축을 또 누르면 바꾸기, 같은 걸 또 누르면 취소
+    if (pend.includes(d)) pend = pend.filter(x => x !== d);
+    else { const axis = VERT.includes(d) ? VERT : HORI; pend = pend.filter(x => !axis.includes(x)).concat(d); }
+    renderChoose();
+    if (pend.length === 2) {
+      joining = true; await new Promise(r => setTimeout(r, 600)); joining = false;
+      join(pend.slice(), b);
+    }
   });
 }
 
 $('change').addEventListener('click', async () => {
   await post('/leave', { pid });
-  setMine(null);
+  setMine([]);
 });
 
 // ---------- 드래그 판정 (폰에서 직접) ----------
@@ -370,9 +493,24 @@ pad.addEventListener('pointermove', e => {
   if (Math.hypot(dx, dy) < threshold()) return;
   fired = true;
   const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+  if (netOn && !motionSeen) { netTap(); return; }
   onSwipe(dir);
 });
-const end = () => { start = null; };
+// 그물에 걸렸는데 흔들기 센서가 없는 폰: 화면을 톡톡 두드리면 흔들기 1번
+const end = () => { if (start && !fired && netOn && !motionSeen) netTap(); start = null; };
+function netTap() { onSwipe(myDir, 'tap'); flash(); }
+// 2vs2: 흔든 축으로 방향 고르기 — 최근 0.16초 동안 가로(x)·세로(y) 흔들림 크기를 비교
+// 폰을 세워 들었을 때 x = 좌우, y = 위아래. 가로로 눕혀 들면 축을 바꿔서 봄
+const recent = [];
+function shakeDir() {
+  if (myDirs.length < 2) return myDir;
+  let sx = 0, sy = 0;
+  for (const r of recent) { sx += r.x * r.x; sy += r.y * r.y; }
+  const ang = (screen.orientation && screen.orientation.angle != null) ? screen.orientation.angle : (window.orientation || 0);
+  let horiz = sx > sy;
+  if (Math.abs(ang) % 180 === 90) horiz = !horiz;
+  return myDirs.find(d => (horiz ? HORI : VERT).includes(d));
+}
 pad.addEventListener('pointerup', end);
 pad.addEventListener('pointercancel', end);
 document.addEventListener('touchmove', e => e.preventDefault(), { passive:false });
@@ -381,14 +519,17 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 // ---------- 흔들기 판정 (방향 상관없이 흔들면 내 방향으로 1칸) ----------
 // 세게 흔들면 1칸. 다음 흔들기는 '세기가 절반 아래로 떨어지거나' '일정 시간이 지나면' 다시 받음
 // (예전엔 거의 멈춰야 재장전돼서, 계속 흔드는 동안엔 인식이 끊기는 문제가 있었음)
-const SHAKE_FORCE = 18;     // m/s² — 이보다 세게 흔들어야 1칸 (걷기·손떨림은 보통 3~5, 가볍게 흔들기 10 안팎)
-const SHAKE_REARM = 9;      // m/s² — 이 아래로 내려오면 다음 흔들기 준비
-const SHAKE_REARM_MS = 450; // ms — 세기가 안 내려와도 이 시간이 지나면 다음 흔들기 준비
+// 2026-11-24 협동 모드 '인식이 잘 안 됨' → 18은 약 2g라 보통 세기 흔들기(12~16)가 0번 인식돼서 14로 낮춤
+const SHAKE_FORCE = 14;     // m/s² — 이보다 세게 흔들어야 1칸 (걷기·손떨림은 보통 3~5, 가볍게 흔들기 10 안팎)
+const SHAKE_REARM = 7;      // m/s² — 이 아래로 내려오면 다음 흔들기 준비 (기준의 절반)
+const SHAKE_REARM_MS = 400; // ms — 세기가 안 내려와도 이 시간이 지나면 다음 흔들기 준비
 const SHAKE_MIN_GAP = 280;  // ms — 한 번 흔들기의 왕복이 두 칸이 되지 않게
 let motionOn = false, motionSeen = false, lastShake = 0, armed = true;
 let gx = 0, gy = 0, gz = 0, gInit = false;
 
 async function enableMotion() {
+  // 폰 브라우저는 https 주소에서만 흔들기 센서를 줌 (같은 Wi-Fi의 http://IP 주소면 센서가 아예 안 옴)
+  if (!window.isSecureContext) { setMsg('⚠ 이 주소(http)는 흔들기가 막혀 있어요. 화면을 밀어서 움직여요'); return false; }
   if (typeof DeviceMotionEvent === 'undefined') return false;
   if (typeof DeviceMotionEvent.requestPermission === 'function') { // iOS 13+
     try { if (await DeviceMotionEvent.requestPermission() !== 'granted') { setMsg('센서가 꺼져 있어요. 화면을 밀어서 움직여요'); return false; } }
@@ -414,12 +555,14 @@ function onMotion(e) {
   if (!myDir) return;
   const now = performance.now();
   const m = Math.hypot(x, y, z);
+  recent.push({ t: now, x, y });
+  while (recent.length && now - recent[0].t > 160) recent.shift();
   meterPeak = Math.max(meterPeak, m);
   if (!armed && ((m < SHAKE_REARM && now - lastShake > 120) || now - lastShake > SHAKE_REARM_MS)) armed = true;
   if (armed && m > SHAKE_FORCE && now - lastShake > SHAKE_MIN_GAP) {
     armed = false;
     lastShake = now;
-    onSwipe(myDir);
+    onSwipe(shakeDir(), 'shake');
     flash();
   }
 }
@@ -444,20 +587,28 @@ $('motionBtn').addEventListener('click', () => { enableMotion(); });
 enableMotion(); // 안드로이드는 권한 없이 바로 켜짐
 
 let msgTimer = null;
-function onSwipe(dir) {
+function onSwipe(dir, kind = 'drag') {
   if (!myDir) return;
-  post('/swipe', { pid, dir }).then(r => { if (r.reason === 'noslot') setMine(null); });
+  post('/swipe', { pid, dir, kind }).then(r => { if (r.reason === 'noslot') setMine([]); if (r.net) setNet(r.net); });
   const a = $('bigArrow');
-  if (dir === myDir) {
-    const i = INFO[myDir];
+  if (netOn) {
+    if (kind === 'drag') { setMsg('밀지 말고 폰을 흔들어요! 📳'); buzz([30, 40, 30]); return; }
+    myNet++;
+    a.classList.remove('shake'); void a.offsetWidth; a.classList.add('shake');
+    buzz(40);
+    $('msg').textContent = `다같이 ${Math.max(netFill, 0)}/${netNeed} · 내가 ${myNet}번`;
+    return;
+  }
+  if (myDirs.includes(dir)) {
+    const i = INFO[dir];
     a.style.transform = `translate(${i.dx * 30}px, ${i.dy * 30}px) scale(1.08)`;
     setTimeout(() => { a.style.transform = ''; }, 120);
     buzz(25);
-    setMsg('');
+    setMsg(myDirs.length > 1 ? `${i.arrow} ${i.to}!` : '');
   } else {
     a.classList.remove('shake'); void a.offsetWidth; a.classList.add('shake');
     buzz([30, 40, 30]);
-    setMsg(`나는 ${INFO[myDir].arrow} ${INFO[myDir].to}만 움직일 수 있어요`);
+    setMsg(`나는 ${myDirs.map(d => INFO[d].arrow).join(' ')} 방향만 움직일 수 있어요`);
   }
 }
 function setMsg(t) {
@@ -466,6 +617,20 @@ function setMsg(t) {
   if (t) msgTimer = setTimeout(() => { $('msg').textContent = ''; }, 1800);
 }
 function buzz(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
+
+// ---------- 그물 덫: 게임 화면에서 걸리면 이 폰도 '다같이 흔들어요!' 화면으로 ----------
+let netOn = false, netFill = 0, netNeed = 20, myNet = 0;
+function setNet(n) {
+  const on = !!(n && n.on) && phase === 'play';
+  netFill = (n && n.fill) || 0; netNeed = (n && n.need) || 20;
+  if (on && !netOn) { myNet = 0; buzz([120, 60, 120]); }
+  if (on !== netOn) {
+    netOn = on;
+    if (myDir) renderPad();
+    $('msg').textContent = on ? `다같이 ${netFill}/${netNeed}` : '';
+    if (!on) setMsg('풀려났다! 🎉');
+  } else if (on) $('msg').textContent = `다같이 ${netFill}/${netNeed} · 내가 ${myNet}번`;
+}
 
 // ---------- 서버 상태 받기 ----------
 // 인터넷 터널(Cloudflare)은 실시간 스트림(SSE)을 버퍼링해서 폰에 늦게 도착함.
@@ -476,10 +641,13 @@ function applyState(r) {
   slots = r.slots || slots;
   phase = r.phase || phase;
   mode = r.mode || mode;
+  if (r.match && r.match !== match) { match = r.match; pend = []; }
   if (r.theme && r.theme !== theme) applyTheme(r.theme);
   if (r.poke && r.poke.from) showPoked(r.poke.from);
-  const mine = r.dir || null;
-  if (mine !== myDir) setMine(mine);
+  setNet(r.net);
+  myKeys = r.keys || [];
+  const dirs = r.dirs || (r.dir ? [r.dir] : []), team = r.team || '';
+  if (dirs.join() !== myDirs.join() || team !== myTeam) setMine(dirs, team);
   else if (myDir) renderPad();
   else renderChoose();
 }

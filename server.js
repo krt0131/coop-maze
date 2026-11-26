@@ -14,12 +14,24 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const TIMEOUT_MS = 20000; // 폰 신호가 이 시간 동안 없으면 자리 해제
 const DIRS = ['up', 'right', 'down', 'left'];
 
-const slots = { up: null, right: null, down: null, left: null }; // dir -> pid
+// 대결 모드: 'coop' 4인 협동 | 'vs2' 2vs2 (한 사람이 세로 1개 + 가로 1개) | 'vs4' 4vs4 (한 사람이 한 방향)
+const MATCHES = ['coop', 'vs2', 'vs4'];
+const TEAMS = ['A', 'B'];
+let match = 'coop';
+// 자리 이름: 협동은 'up' 처럼 방향만, 대결은 'A_up' 처럼 팀_방향
+const ALL_KEYS = [...DIRS, ...TEAMS.flatMap(t => DIRS.map(d => `${t}_${d}`))];
+const slots = Object.fromEntries(ALL_KEYS.map(k => [k, null])); // 자리 -> pid
+const teamOfKey = k => k.includes('_') ? k[0] : '';
+const dirOfKey = k => k.includes('_') ? k.slice(2) : k;
+const VERT = ['up', 'down'], HORI = ['left', 'right'];
 const lastSeen = new Map(); // pid -> time
 let phase = 'lobby'; // 게임 화면이 알려주는 현재 단계 (폰 표시용)
 let mode = 'normal'; // 'normal' 일반전 | 'item' 아이템전 — 폰(참가자)이 대기/결과 화면에서 고름
 let theme = 'classic'; // 화면 테마: 'classic' 크림 | 'neon' 네온 | 'cheong' 청사초롱 (폰·게임 화면 어디서든 바꿈)
 const THEMES = ['classic', 'neon', 'cheong'];
+// 그물 덫에 걸렸는지 (게임 화면이 알려줌 → 폰이 '흔들어요!' 화면으로). 팀마다 따로 ('' = 협동)
+const nets = {};
+const netFor = team => nets[team] || { on: false, fill: 0, need: 20 };
 const clients = new Set();
 // 콕 찌르기: 찔린 방향 → { from }. 폰은 /ping 응답으로 받아 감 (터널이 SSE를 버퍼링해서)
 const pokes = new Map();
@@ -74,7 +86,7 @@ process.on('SIGINT', () => { stopTunnel(); process.exit(0); });
 process.on('SIGTERM', () => { stopTunnel(); process.exit(0); });
 
 // ---------- 보안: 운영자 전용 요청 구분 ----------
-const ADMIN_ONLY = new Set(['/reset', '/phase', '/sim', '/shutdown']);
+const ADMIN_ONLY = new Set(['/reset', '/phase', '/sim', '/shutdown', '/net']);
 function isLocalAdmin(req) {
   const ip = req.socket.remoteAddress || '';
   const loopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
@@ -84,24 +96,37 @@ function isLocalAdmin(req) {
 
 function send(res, obj) { res.write(`data: ${JSON.stringify(obj)}\n\n`); }
 function broadcast(obj) { for (const c of clients) send(c, obj); }
-function slotsMsg() { return { t: 'slots', slots, phase, mode, theme }; }
-function slotOf(pid) { return DIRS.find(d => slots[d] === pid) || null; }
+// 밖으로 보내는 자리표: 진짜 폰 번호(pid) 대신 사람마다 'p1','p2'… 가명만 (남의 pid로 흉내 내기 방지)
+function publicSlots() {
+  const alias = new Map(), out = {};
+  for (const k of ALL_KEYS) {
+    const pid = slots[k];
+    if (pid && !alias.has(pid)) alias.set(pid, 'p' + (alias.size + 1));
+    out[k] = pid ? alias.get(pid) : null;
+  }
+  return out;
+}
+const anyJoined = () => ALL_KEYS.some(k => slots[k]);
+function slotsMsg() { return { t: 'slots', slots: publicSlots(), phase, mode, theme, match }; }
+function keysOf(pid) { return pid ? ALL_KEYS.filter(k => slots[k] === pid) : []; }
+function clearSlots() { for (const k of ALL_KEYS) slots[k] = null; }
 
 function release(pid) {
-  const d = slotOf(pid);
-  if (d) { slots[d] = null; broadcast(slotsMsg()); }
+  const ks = keysOf(pid);
+  if (ks.length) { for (const k of ks) slots[k] = null; broadcast(slotsMsg()); }
 }
 
 setInterval(() => {
   const now = Date.now();
-  for (const d of DIRS) {
-    const pid = slots[d];
+  let changed = false;
+  for (const k of ALL_KEYS) {
+    const pid = slots[k];
     if (pid && now - (lastSeen.get(pid) || 0) > TIMEOUT_MS) {
-      slots[d] = null;
-      console.log(`[해제] ${d} 담당 신호 끊김`);
-      broadcast(slotsMsg());
+      slots[k] = null; changed = true;
+      console.log(`[해제] ${k} 담당 신호 끊김`);
     }
   }
+  if (changed) broadcast(slotsMsg());
 }, 2000);
 
 function localIPs() {
@@ -174,49 +199,85 @@ const server = http.createServer((req, res) => {
       const pid = typeof m.pid === 'string' ? m.pid.slice(0, 40) : null;
 
       if (p === '/join') {
-        if (!pid || !DIRS.includes(m.dir)) return json(res, 400, { ok: false });
+        // 협동: { dir } · 4vs4: { team, dirs:[1개] } · 2vs2: { team, dirs:[세로 1개, 가로 1개] }
+        if (!pid) return json(res, 400, { ok: false });
+        let dirs = Array.isArray(m.dirs) ? m.dirs : [m.dir];
+        dirs = [...new Set(dirs)].filter(d => DIRS.includes(d));
+        const team = match === 'coop' ? '' : (TEAMS.includes(m.team) ? m.team : null);
+        const okShape = match === 'vs2'
+          ? dirs.length === 2 && dirs.some(d => VERT.includes(d)) && dirs.some(d => HORI.includes(d))
+          : dirs.length === 1;
+        if (team === null || !okShape) return json(res, 400, { ok: false, reason: 'shape', match });
         lastSeen.set(pid, Date.now());
-        const mine = slotOf(pid);
-        if (mine === m.dir) return json(res, 200, { ok: true, dir: mine });
-        if (slots[m.dir]) return json(res, 409, { ok: false, reason: 'taken' });
-        if (mine) slots[mine] = null;
-        slots[m.dir] = pid;
-        console.log(`[참가] ${m.dir} 담당 입장`);
+        const want = dirs.map(d => team ? `${team}_${d}` : d);
+        const mine = keysOf(pid);
+        if (mine.length === want.length && want.every(k => mine.includes(k))) return json(res, 200, { ok: true, keys: mine });
+        if (want.some(k => slots[k] && slots[k] !== pid)) return json(res, 409, { ok: false, reason: 'taken' });
+        for (const k of mine) slots[k] = null;
+        for (const k of want) slots[k] = pid;
+        console.log(`[참가] ${want.join(' + ')} 담당 입장`);
         broadcast(slotsMsg());
-        return json(res, 200, { ok: true, dir: m.dir });
+        return json(res, 200, { ok: true, keys: want });
       }
 
       if (p === '/swipe') {
         if (!pid) return json(res, 400, { ok: false });
         lastSeen.set(pid, Date.now());
-        const mine = slotOf(pid);
-        if (!mine) return json(res, 200, { ok: false, reason: 'noslot' });
-        if (DIRS.includes(m.dir)) broadcast({ t: 'swipe', slot: mine, dir: m.dir });
-        return json(res, 200, { ok: true });
+        const mine = keysOf(pid);
+        if (!mine.length) return json(res, 200, { ok: false, reason: 'noslot' });
+        const kind = ['shake', 'drag', 'tap'].includes(m.kind) ? m.kind : 'drag';
+        // 2vs2: 내 자리 중 그 방향 자리로. 내 방향이 아니면 첫 자리로 보내서 게임 화면이 '그 방향 아님'을 표시
+        const key = mine.find(k => dirOfKey(k) === m.dir) || mine[0];
+        if (DIRS.includes(m.dir)) broadcast({ t: 'swipe', slot: key, dir: m.dir, kind });
+        return json(res, 200, { ok: true, net: netFor(teamOfKey(key)) });
       }
 
       if (p === '/ping') {
         if (pid) lastSeen.set(pid, Date.now());
         // 폰은 SSE 대신 이 응답으로 상태를 받음 (인터넷 터널은 SSE를 버퍼링해서)
-        const me = pid ? slotOf(pid) : null;
+        const mine = keysOf(pid);
+        const team = mine.length ? teamOfKey(mine[0]) : '';
         let poke = null;
-        if (me && pokes.has(me)) { poke = pokes.get(me); pokes.delete(me); if (Date.now() - poke.at > 6000) poke = null; }
-        return json(res, 200, { ok: true, dir: me, slots, phase, mode, theme, poke: poke && { from: poke.from } });
+        for (const k of mine) {
+          if (!pokes.has(k)) continue;
+          const pk = pokes.get(k); pokes.delete(k);
+          if (Date.now() - pk.at <= 6000) poke = pk;
+        }
+        return json(res, 200, {
+          ok: true, keys: mine, team, dirs: mine.map(dirOfKey), dir: mine.length ? dirOfKey(mine[0]) : null,
+          slots: publicSlots(), phase, mode, theme, match, net: netFor(team), poke: poke && { from: poke.from },
+        });
       }
 
       // 폰의 '지금 시작' 버튼 (빈 자리는 게임 화면의 도우미 봇이 맡음)
       if (p === '/start') {
         if (pid) lastSeen.set(pid, Date.now());
-        if (!pid || !slotOf(pid)) return json(res, 200, { ok: false, reason: 'noslot' });
+        if (!keysOf(pid).length) return json(res, 200, { ok: false, reason: 'noslot' });
         if (phase !== 'lobby' && phase !== 'result') return json(res, 200, { ok: false, reason: 'playing' });
-        broadcast({ t: 'start', by: slotOf(pid) });
+        broadcast({ t: 'start', by: keysOf(pid)[0] });
         return json(res, 200, { ok: true });
+      }
+
+      // 협동 / 2vs2 / 4vs4 바꾸기: 게임 중엔 불가. 자리 모양이 달라지므로 바꾸면 모든 자리를 비우고 다시 고름.
+      // 이미 참가한 사람이 있으면 참가한 폰 또는 이 PC의 게임 화면(V키)만 바꿀 수 있음 (구경꾼이 팀을 흩어 놓지 못하게).
+      // 아무도 참가 안 했으면 누구나 (첫 사람이 고르고 들어감)
+      if (p === '/match') {
+        if (pid) lastSeen.set(pid, Date.now());
+        if (!MATCHES.includes(m.match)) return json(res, 400, { ok: false });
+        if (anyJoined() && !keysOf(pid).length && !isLocalAdmin(req)) return json(res, 200, { ok: false, reason: 'locked', match });
+        if (phase !== 'lobby' && phase !== 'result') return json(res, 200, { ok: false, reason: 'playing', match });
+        if (match !== m.match) {
+          match = m.match; clearSlots();
+          console.log(`[대결] ${{ coop: '4인 협동', vs2: '2vs2', vs4: '4vs4' }[match]}`);
+          broadcast(slotsMsg());
+        }
+        return json(res, 200, { ok: true, match });
       }
 
       // 모드 바꾸기 (일반전/아이템전): 참가자 폰 또는 이 PC의 게임 화면(M키), 게임 중엔 불가
       if (p === '/mode') {
         if (pid) lastSeen.set(pid, Date.now());
-        if (!(pid && slotOf(pid)) && !isLocalAdmin(req)) return json(res, 200, { ok: false, reason: 'noslot' });
+        if (!keysOf(pid).length && !isLocalAdmin(req)) return json(res, 200, { ok: false, reason: 'noslot' });
         if (m.mode !== 'normal' && m.mode !== 'item') return json(res, 400, { ok: false });
         if (phase !== 'lobby' && phase !== 'result') return json(res, 200, { ok: false, reason: 'playing', mode });
         if (mode !== m.mode) { mode = m.mode; console.log(`[모드] ${mode === 'item' ? '아이템전' : '일반전'}`); broadcast(slotsMsg()); }
@@ -226,7 +287,7 @@ const server = http.createServer((req, res) => {
       // 테마 바꾸기: 참가자 폰 또는 이 PC의 게임 화면(⚙ 설정·T키), 게임 중에도 가능
       if (p === '/theme') {
         if (pid) lastSeen.set(pid, Date.now());
-        if (!(pid && slotOf(pid)) && !isLocalAdmin(req)) return json(res, 200, { ok: false, reason: 'noslot', theme });
+        if (!keysOf(pid).length && !isLocalAdmin(req)) return json(res, 200, { ok: false, reason: 'noslot', theme });
         if (!THEMES.includes(m.theme)) return json(res, 400, { ok: false });
         if (theme !== m.theme) { theme = m.theme; console.log(`[테마] ${{ classic: '크림', neon: '네온', cheong: '청사초롱' }[theme]}`); broadcast(slotsMsg()); }
         return json(res, 200, { ok: true, theme });
@@ -235,13 +296,18 @@ const server = http.createServer((req, res) => {
       // 콕 찌르기: 다른 방향 담당 폰을 진동시키고 게임 화면 카드도 흔들기
       if (p === '/poke') {
         if (pid) lastSeen.set(pid, Date.now());
-        const me = pid ? slotOf(pid) : null;
-        if (!me || !DIRS.includes(m.to) || m.to === me) return json(res, 200, { ok: false });
+        // 같은 팀의 다른 방향만 찌를 수 있음 (m.to = 방향)
+        const mine = keysOf(pid);
+        if (!mine.length || !DIRS.includes(m.to)) return json(res, 200, { ok: false });
+        const team = teamOfKey(mine[0]);
+        const toKey = team ? `${team}_${m.to}` : m.to;
+        if (mine.includes(toKey)) return json(res, 200, { ok: false });
         if (Date.now() - (lastPoke.get(pid) || 0) < 700) return json(res, 200, { ok: false, reason: 'tooFast' });
         lastPoke.set(pid, Date.now());
-        if (slots[m.to]) pokes.set(m.to, { from: me, at: Date.now() });
-        broadcast({ t: 'poke', from: me, to: m.to });
-        return json(res, 200, { ok: true, bot: !slots[m.to] });
+        const from = dirOfKey(mine[0]);
+        if (slots[toKey]) pokes.set(toKey, { from, at: Date.now() });
+        broadcast({ t: 'poke', from: mine[0], to: toKey });
+        return json(res, 200, { ok: true, bot: !slots[toKey] });
       }
 
       if (p === '/leave') {
@@ -254,6 +320,11 @@ const server = http.createServer((req, res) => {
         if (typeof m.phase === 'string') { phase = m.phase.slice(0, 20); broadcast(slotsMsg()); }
         return json(res, 200, { ok: true });
       }
+      if (p === '/net') {
+        const team = TEAMS.includes(m.team) ? m.team : '';
+        nets[team] = { on: !!m.on, fill: Number(m.fill) || 0, need: Number(m.need) || 20 };
+        return json(res, 200, { ok: true });
+      }
       // 게임 화면 ⚙ 설정의 '게임 종료' 버튼 (이 PC에서만 가능)
       if (p === '/shutdown') {
         console.log('[종료] 게임 화면에서 종료 요청 → 서버와 터널을 끕니다.');
@@ -263,7 +334,7 @@ const server = http.createServer((req, res) => {
         return;
       }
       if (p === '/reset') {
-        for (const d of DIRS) slots[d] = null;
+        clearSlots();
         phase = 'lobby';
         console.log('[초기화] 자리 배정 초기화');
         broadcast({ t: 'reset' });
@@ -273,7 +344,7 @@ const server = http.createServer((req, res) => {
 
       // 키보드 테스트용: 게임 화면이 직접 swipe를 흉내낼 때
       if (p === '/sim') {
-        if (DIRS.includes(m.slot) && DIRS.includes(m.dir)) broadcast({ t: 'swipe', slot: m.slot, dir: m.dir, sim: true });
+        if (ALL_KEYS.includes(m.slot) && DIRS.includes(m.dir)) broadcast({ t: 'swipe', slot: m.slot, dir: m.dir, sim: true });
         return json(res, 200, { ok: true });
       }
 

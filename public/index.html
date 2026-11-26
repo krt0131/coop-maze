@@ -13,7 +13,15 @@
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
     font-family:"Pretendard","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif; }
-  canvas { display:block; width:100vw; height:100vh; }
+  /* 게임 캔버스: game.js 가 고른 비율·크기 상자(--bx/--by/폭/높이)에 맞춰 위치를 잡음 */
+  #c { display:block; position:fixed; left:0; top:0; width:100vw; height:100vh; }
+  #setQR { display:inline-block; }
+  /* 상자가 창보다 작으면 남는 곳은 검은 여백 */
+  html.boxed body { background:#000 !important; }
+  /* 설정 창·⚙ 버튼은 항상 그림 상자 안쪽 오른쪽 아래 (송출 화면에서 잘리지 않게) */
+  #settings { right:calc(var(--bx, 0px) + 16px) !important; bottom:calc(var(--by, 0px) + 16px) !important; max-height:calc(var(--bh, 100vh) - 32px) !important; }
+  #gear { right:calc(var(--bx, 0px) + 14px) !important; bottom:calc(var(--by, 0px) + 14px) !important; }
+  html[data-theme="cheong"] #gear { right:calc(var(--bx, 0px) + 4.5vmin) !important; bottom:calc(var(--by, 0px) + 4.5vmin) !important; }
 
   #settings { position:fixed; right:16px; bottom:16px; width:min(420px, calc(100vw - 32px)); max-height:calc(100vh - 32px); overflow:auto;
     background:var(--panel); border-radius:14px; box-shadow:0 10px 40px rgba(0,0,0,.18); padding:18px 20px; font-size:14px; display:none; }
@@ -51,10 +59,19 @@
 <button id="gear" title="설정 (Tab)">⚙</button>
 <div id="settings">
   <div class="head"><h3>설정</h3><button id="closeSettings" title="닫기 (Esc)" aria-label="닫기">✕</button></div>
+  <!-- 게임 중 추가 참가용 QR (대기 화면이 아닐 때도 여기서 찍으면 바로 참가 → 도우미 자리를 넘겨받음) -->
+  <div id="setQRBox" style="text-align:center; margin:4px 0 10px">
+    <canvas id="setQR" width="240" height="240" style="width:240px;height:240px;background:#fff;border-radius:10px"></canvas>
+    <div class="hint" id="setQRUrl" style="word-break:break-all"></div>
+    <div class="hint">게임 중에도 이 QR을 찍으면 바로 참가해요 (빈 자리 도우미를 넘겨받음)</div>
+  </div>
   <label>QR 주소 <select id="ipSel"></select></label>
   <div class="hint">'인터넷'은 Wi-Fi 없이 LTE/5G로도 접속돼요 (PC에 인터넷 필요). 인터넷이 안 되는 곳에서는 '같은 Wi-Fi'를 고르고 폰을 PC와 같은 Wi-Fi에 연결하세요.</div>
   <label>테마 <select id="themeSel"><option value="classic">크림 (기본)</option><option value="neon">네온 회로</option><option value="cheong">청사초롱</option></select></label>
   <div class="hint">T 키로도 바꿀 수 있어요 · 참가자 폰에서 바꿔도 함께 바뀌어요</div>
+  <label>화면 비율 <select id="aspectSel"><option value="auto">창 전체 (자동)</option><option value="square">1:1 정사각형</option><option value="4:3">4:3</option><option value="16:9">16:9</option></select></label>
+  <label>화면 크기 <input type="range" id="fitSel" min="60" max="100" step="5" style="flex:1"> <b id="fitVal">100%</b></label>
+  <div class="hint">송출 화면 모양에 맞춰 비율을 고르세요 (Q 키로 차례로 바뀜). 그래도 가장자리가 잘리면 '화면 크기'를 줄이세요 (- / = 키). 바꿀 때 노란 점선이 그려지는 곳이 게임 영역이에요 · 이 PC에 저장돼요</div>
   <label><input type="checkbox" id="sound" checked> 효과음</label>
   <div style="margin-top:8px">
     <button id="resetSlots">자리 배정 초기화 (R)</button>
