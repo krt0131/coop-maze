@@ -335,10 +335,15 @@ function loadStage(i) {
     if (itemsOk && holesOk && netOk) break;
   }
   // 두 팀 모두 같은 미로에서 새로 출발 (그물·아이템은 팀마다 따로)
+  // 대결 아이템전: 2팀 아이템은 같은 종류·비슷한 우회 거리로, 자리는 1팀과 다르게 새로 뽑음
   const baseNet = maze.net, baseItems = items;
   for (const ti of [0, 1]) withTeam(ti, () => {
     maze.net = baseNet ? { ...baseNet } : null;
     items = baseItems.map(it => ({ ...it, taken: false }));
+    if (ti === 1 && runMatch !== 'coop' && runMode === 'item' && baseItems.length) {
+      placeItems(baseItems.map(it => it.type), baseItems);
+      if (items.length < baseItems.length) items = baseItems.map(it => ({ ...it, taken: false })); // 자리가 모자라면 1팀과 같게
+    }
     botTarget = null;
     botPlan = null; waitHuman = null; lastBotDir = null;
     char.x = char.fx = maze.start.x; char.y = char.fy = maze.start.y;
@@ -597,7 +602,8 @@ function bfs(from) {
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
 // 아이템전: 최단 경로에서 살짝 벗어난 곳(막다른 길 우선)에 아이템 자동 배치
 // 우회 칸수 = (출발→아이템) + (아이템→출구) − (출발→출구). 별은 4칸, 모래시계·부스트는 2칸 우회 자리에.
-function placeItems() {
+// fixedTypes: 이 종류들로 배치(대결 2팀이 1팀과 같은 종류를 받게), avoid: 되도록 피할 칸(1팀 아이템 자리)
+function placeItems(fixedTypes = null, avoid = []) {
   items = []; botTarget = null;
   if (runMode !== 'item') return;
   const dS = distFrom(maze.start), dE = maze.dist, base = dE[maze.start.y][maze.start.x];
@@ -614,13 +620,14 @@ function placeItems() {
     if (detour === 0 || junc < 3) continue;
     cells.push({ x, y, detour, junc, dead: open === 1 });
   }
-  const types = itemKeys().slice().sort(() => Math.random() - 0.5).slice(0, ITEM_COUNT[stageIdx] || 1);
+  const types = fixedTypes || itemKeys().slice().sort(() => Math.random() - 0.5).slice(0, ITEM_COUNT[stageIdx] || 1);
+  const free = c => !avoid.some(a => a.x === c.x && a.y === c.y);
   for (const type of types) {
     const want = ITEM[type].detour;
     let cand = null;
     // 조건을 단계적으로 완화: [출구까지 최소 거리, 우회 최소, 우회 최대, 아이템끼리 최소 거리]
-    for (const [mj, lo, hi, gap] of [[ITEM_MIN_EXIT, want, want, 4], [ITEM_MIN_EXIT, want, want + 2, 4], [ITEM_MIN_EXIT, 2, 8, 4], [4, 2, 10, 3], [3, 2, 12, 2]]) {
-      const cs = cells.filter(c => c.junc >= mj && c.detour >= lo && c.detour <= hi && items.every(it => it.dist[c.y][c.x] >= gap));
+    for (const [mj, lo, hi, gap, av] of [[ITEM_MIN_EXIT, want, want, 4, 1], [ITEM_MIN_EXIT, want, want + 2, 4, 1], [ITEM_MIN_EXIT, 2, 8, 4, 1], [ITEM_MIN_EXIT, want, want, 4, 0], [4, 2, 10, 3, 0], [3, 2, 12, 2, 0]]) {
+      const cs = cells.filter(c => c.junc >= mj && c.detour >= lo && c.detour <= hi && items.every(it => it.dist[c.y][c.x] >= gap) && (!av || free(c)));
       if (cs.length) { const dead = cs.filter(c => c.dead); cand = pickOne(dead.length ? dead : cs); break; }
     }
     if (cand) items.push({ x: cand.x, y: cand.y, type, dist: distTo(cand), taken: false });
@@ -3237,7 +3244,6 @@ function frameBody(t) {
   drawParticles();
   drawScreenFrame();
   drawFitNote(t);
-  requestAnimationFrame(frame);
 }
 
 // 비율·크기를 바꾸는 동안: 그림 상자 테두리(점선) + 가운데 안내 → 송출 화면에서 잘림 여부를 바로 확인
