@@ -96,7 +96,18 @@ function isLocalAdmin(req) {
 
 function send(res, obj) { res.write(`data: ${JSON.stringify(obj)}\n\n`); }
 function broadcast(obj) { for (const c of clients) send(c, obj); }
-function slotsMsg() { return { t: 'slots', slots, phase, mode, theme, match }; }
+// 밖으로 보내는 자리표: 진짜 폰 번호(pid) 대신 사람마다 'p1','p2'… 가명만 (남의 pid로 흉내 내기 방지)
+function publicSlots() {
+  const alias = new Map(), out = {};
+  for (const k of ALL_KEYS) {
+    const pid = slots[k];
+    if (pid && !alias.has(pid)) alias.set(pid, 'p' + (alias.size + 1));
+    out[k] = pid ? alias.get(pid) : null;
+  }
+  return out;
+}
+const anyJoined = () => ALL_KEYS.some(k => slots[k]);
+function slotsMsg() { return { t: 'slots', slots: publicSlots(), phase, mode, theme, match }; }
 function keysOf(pid) { return pid ? ALL_KEYS.filter(k => slots[k] === pid) : []; }
 function clearSlots() { for (const k of ALL_KEYS) slots[k] = null; }
 
@@ -234,7 +245,7 @@ const server = http.createServer((req, res) => {
         }
         return json(res, 200, {
           ok: true, keys: mine, team, dirs: mine.map(dirOfKey), dir: mine.length ? dirOfKey(mine[0]) : null,
-          slots, phase, mode, theme, match, net: netFor(team), poke: poke && { from: poke.from },
+          slots: publicSlots(), phase, mode, theme, match, net: netFor(team), poke: poke && { from: poke.from },
         });
       }
 
@@ -247,11 +258,13 @@ const server = http.createServer((req, res) => {
         return json(res, 200, { ok: true });
       }
 
-      // 협동 / 2vs2 / 4vs4 바꾸기: 아무 폰(자리 고르기 화면 포함) 또는 이 PC의 게임 화면(V키). 게임 중엔 불가.
-      // 자리 모양이 달라지므로 바꾸면 모든 자리를 비우고 다시 고름
+      // 협동 / 2vs2 / 4vs4 바꾸기: 게임 중엔 불가. 자리 모양이 달라지므로 바꾸면 모든 자리를 비우고 다시 고름.
+      // 이미 참가한 사람이 있으면 참가한 폰 또는 이 PC의 게임 화면(V키)만 바꿀 수 있음 (구경꾼이 팀을 흩어 놓지 못하게).
+      // 아무도 참가 안 했으면 누구나 (첫 사람이 고르고 들어감)
       if (p === '/match') {
         if (pid) lastSeen.set(pid, Date.now());
         if (!MATCHES.includes(m.match)) return json(res, 400, { ok: false });
+        if (anyJoined() && !keysOf(pid).length && !isLocalAdmin(req)) return json(res, 200, { ok: false, reason: 'locked', match });
         if (phase !== 'lobby' && phase !== 'result') return json(res, 200, { ok: false, reason: 'playing', match });
         if (match !== m.match) {
           match = m.match; clearSlots();

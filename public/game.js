@@ -343,8 +343,8 @@ function loadStage(i) {
     botPlan = null; waitHuman = null; lastBotDir = null;
     char.x = char.fx = maze.start.x; char.y = char.fy = maze.start.y;
     char.t0 = 0; char.bump = null; char.face = 'right'; char.boost = null; char.dur = MOVE_MS; char.hole = null; char.pop = 0;
-    char.frozenUntil = 0; char.swapUntil = 0; // 대결 방해 아이템 효과
     char.net = null; netFx = null; netSync(false);
+    char.frozenUntil = 0; char.swapUntil = 0; // 대결 방해 아이템 효과
     holeFx = null;
     queue = []; trail = []; popups = [];
   });
@@ -1014,7 +1014,9 @@ addEventListener('keydown', e => {
     withTeam(ti, () => handleSwipe(KEYMAP[k], KEYMAP[k], 'key'));
     return;
   }
-  if (k === 'q' || k === 'Q') { setAspect(aspect === 'square' ? 'auto' : 'square'); return; }
+  if (k === 'q' || k === 'Q') { const o = Object.keys(RATIOS); setAspect(o[(o.indexOf(aspect) + 1) % o.length]); return; }
+  if (k === '-' || k === '_') { setAspect(aspect, fit - 5); return; }
+  if (k === '=' || k === '+') { setAspect(aspect, fit + 5); return; }
   if (k === 'v' || k === 'V') {
     if (state === 'lobby' || state === 'result') post('/match', { match: { coop: 'vs2', vs2: 'vs4', vs4: 'coop' }[match] });
     return;
@@ -1111,6 +1113,20 @@ function makeQR(url) {
     const n = q.getModuleCount();
     qrMods = { n, dark: (r, c) => q.isDark(r, c) };
   } catch (e) { qrMods = null; }
+  drawSettingsQR();
+}
+// ⚙ 설정 창 안의 QR (게임 중 추가 참가용)
+function drawSettingsQR() {
+  const c = document.getElementById('setQR');
+  if (!c) return;
+  const g = c.getContext('2d'), S = c.width;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, S, S);
+  if (qrMods) {
+    const n = qrMods.n, q = 2, m = S / (n + q * 2);
+    g.fillStyle = '#0A0F1E';
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qrMods.dark(r, k)) g.fillRect((k + q) * m, (r + q) * m, Math.ceil(m), Math.ceil(m));
+  }
+  document.getElementById('setQRUrl').textContent = padURL.replace(/^https?:\/\//, '');
 }
 // QR 주소 후보: 인터넷 터널(있으면 1순위) + 같은 Wi-Fi용 IP들
 let tunnelState = 'off';
@@ -1158,31 +1174,63 @@ function burst(n) {
 
 // ---------------- 레이아웃 ----------------
 let L = {};
-// 화면 비율: 'auto' 창 전체 | 'square' 1:1 고정 (⚙ 설정 또는 Q키, 이 PC에 저장)
-let aspect = 'auto';
-try { aspect = localStorage.getItem('maze-aspect') === 'square' ? 'square' : 'auto'; } catch (e) {}
-if (/[?&]square=1/.test(location.search)) aspect = 'square';
-function setAspect(a) {
-  aspect = a === 'square' ? 'square' : 'auto';
-  try { localStorage.setItem('maze-aspect', aspect); } catch (e) {}
-  document.documentElement.classList.toggle('square', aspect === 'square');
-  const sel = document.getElementById('aspectSel'); if (sel) sel.value = aspect;
+// 화면 비율·크기 (⚙ 설정 / Q·-·= 키, 이 PC에 저장)
+//  aspect: 'auto' 창 전체 | 'square' 1:1 | '4:3' | '16:9' — 창 안에서 그 비율 상자에만 그림 (남는 곳은 검은 여백)
+//  fit: 화면 크기 % — 모니터가 가장자리를 잘라먹을 때(오버스캔) 줄여서 안쪽에 그림
+const RATIOS = { auto: 0, square: 1, '4:3': 4 / 3, '16:9': 16 / 9 };
+const RATIO_NAME = { auto: '창 전체', square: '1:1', '4:3': '4:3', '16:9': '16:9' };
+let aspect = 'auto', fit = 100;
+try {
+  const a = localStorage.getItem('maze-aspect'); if (a in RATIOS) aspect = a;
+  const f = +localStorage.getItem('maze-fit'); if (f >= 60 && f <= 100) fit = f;
+} catch (e) {}
+{
+  const q = new URLSearchParams(location.search);
+  if (q.get('square') === '1') aspect = 'square';
+  if (q.get('ratio') in RATIOS) aspect = q.get('ratio');
+  if (+q.get('fit') >= 60 && +q.get('fit') <= 100) fit = +q.get('fit');
+}
+let fitNote = null; // 바꿀 때 잠깐 띄우는 안내 {text, until}
+function setAspect(a, f = fit) {
+  aspect = a in RATIOS ? a : 'auto';
+  fit = clamp(Math.round(f), 60, 100);
+  try { localStorage.setItem('maze-aspect', aspect); localStorage.setItem('maze-fit', fit); } catch (e) {}
+  syncAspectUI();
+  fitNote = { text: `화면 비율 ${RATIO_NAME[aspect]} · 크기 ${fit}%`, until: performance.now() + 1800 };
   bgCache = null; mazeCache = null; frameCache = null;
   for (const T of teams) T.mazeCache = null;
   layout();
 }
-document.documentElement.classList.toggle('square', aspect === 'square');
-document.getElementById('aspectSel').value = aspect;
+function syncAspectUI() {
+  const sel = document.getElementById('aspectSel'); if (sel) sel.value = aspect;
+  const fs = document.getElementById('fitSel'); if (fs) fs.value = fit;
+  const fv = document.getElementById('fitVal'); if (fv) fv.textContent = fit + '%';
+}
+syncAspectUI();
 document.getElementById('aspectSel').onchange = e => setAspect(e.target.value);
+document.getElementById('fitSel').oninput = e => setAspect(aspect, +e.target.value);
+// 게임을 그릴 상자: 창 × 크기% 안에서 고른 비율로 가장 크게, 가운데 정렬
+function gameBox() {
+  const vw = innerWidth, vh = innerHeight;
+  let w = vw * fit / 100, h = vh * fit / 100;
+  const r = RATIOS[aspect];
+  if (r) { if (w / h > r) w = h * r; else h = w / r; }
+  w = Math.floor(w); h = Math.floor(h);
+  return { x: Math.floor((vw - w) / 2), y: Math.floor((vh - h) / 2), w, h };
+}
 function layout() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
-  W = innerWidth; H = innerHeight;
-  // 1:1 고정 모드: 창 가운데 정사각형만 씀 (CSS html.square 가 캔버스를 가운데로)
-  if (aspect === 'square') W = H = Math.min(innerWidth, innerHeight);
+  // 고른 비율·크기 상자에만 그림 → 캔버스와 ⚙/설정 창 위치를 그 상자에 맞춤
+  const B = gameBox();
+  W = B.w; H = B.h;
+  Object.assign(cv.style, { left: B.x + 'px', top: B.y + 'px', width: W + 'px', height: H + 'px' });
+  const rs = document.documentElement.style;
+  rs.setProperty('--bx', B.x + 'px'); rs.setProperty('--by', B.y + 'px'); rs.setProperty('--bh', H + 'px');
+  document.documentElement.classList.toggle('boxed', W < innerWidth - 1 || H < innerHeight - 1);
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const u = Math.min(W, H);
-  const pad = u * (C.padK || 0.025); // 세 테마 모두 같은 배치
+  const pad = u * (C.padK || 0.025); // 세 테마 모두 같은 배치 (청사초롱 테두리는 이 여백 안에 얇게)
   const tbW = clamp(u * 0.34, 180, 520), tbH = clamp(u * 0.085, 48, 120);
   const sW = clamp(u * 0.13, 80, 200), sH = clamp(u * 0.22, 120, 300);
   L = { u, pad, tbW, tbH, sW, sH };
@@ -1194,24 +1242,29 @@ function layout() {
     right: { x: W - pad - sW, y: H / 2 - sH / 2, w: sW, h: sH, vertical: true },
   };
   L.area = { x: side, y: pad * 2 + tbH, w: W - side * 2, h: H - (pad * 2 + tbH) * 2 };
-  // 정사각형(1:1)에 가까운 화면: 미로가 가로로 넓어서 옆 칸이 자리를 많이 먹음 →
-  // 위 칸은 그대로, 왼쪽·아래·오른쪽 칸을 맨 아래 한 줄로 모으고 미로는 화면 폭 전체를 씀
+  // 정사각형(1:1)에 가까운 화면: 사용자 요청으로 네 방향 칸을 각 면에 하나씩 두되,
+  // 칸을 조금 작게(특히 옆 칸을 좁게) 해서 미로 폭을 최대한 확보
   L.square = W / H < 1.3;
   if (L.square) {
-    const rowW = (W - pad * 4) / 3;
-    const by = H - pad - tbH;
-    L.card.left = { x: pad, y: by, w: rowW, h: tbH, vertical: false };
-    L.card.down = { x: pad * 2 + rowW, y: by, w: rowW, h: tbH, vertical: false };
-    L.card.right = { x: W - pad - rowW, y: by, w: rowW, h: tbH, vertical: false };
-    L.area = { x: pad, y: pad * 2 + tbH, w: W - pad * 2, h: H - (pad * 2 + tbH) * 2 };
+    const tW = clamp(u * 0.3, 160, 460), tH = clamp(u * 0.075, 44, 104);
+    const s2W = clamp(u * 0.105, 66, 160), s2H = clamp(u * 0.2, 110, 270);
+    const pd = pad * 0.7; // 옆 칸과 미로 사이 간격도 살짝 좁힘
+    L.card.up = { x: W / 2 - tW / 2, y: pad, w: tW, h: tH, vertical: false };
+    L.card.down = { x: W / 2 - tW / 2, y: H - pad - tH, w: tW, h: tH, vertical: false };
+    L.card.left = { x: pad, y: H / 2 - s2H / 2, w: s2W, h: s2H, vertical: true };
+    L.card.right = { x: W - pad - s2W, y: H / 2 - s2H / 2, w: s2W, h: s2H, vertical: true };
+    const sx = pad + s2W + pd;
+    L.area = { x: sx, y: pad * 2 + tH, w: W - sx * 2, h: H - (pad * 2 + tH) * 2 };
   }
   if (true) { // 사용자 요청: 대결은 화면비와 상관없이 항상 위아래로
     // 대결: 위 점수판, 그 아래 1팀 / 2팀을 위아래로. 팀마다 왼쪽에 [이름표 + 방향 칸 4개] 세로 줄, 오른쪽에 미로
     const hudH = clamp(u * 0.09, 56, 130);
-    const top = pad + hudH + pad * 0.6, gapY = pad * 0.8;
+    const top = pad + hudH + pad * 0.6, gapY = pad * 1.4; // 팀 구역 상자 사이가 붙지 않게 조금 띄움
     const blockH = (H - top - pad - gapY) / 2;
-    const colW = clamp(u * 0.17, 110, 260), gap = pad * 0.3;
+    const gap = pad * 0.3;
     const badgeH = blockH * 0.2, ch = (blockH - badgeH - gap * 4) / 4;
+    // 세로로 긴 화면은 칸이 높아져 글자가 커짐 → 칸 폭도 높이에 맞춰 넓힘 (글자 넘침 방지)
+    const colW = clamp(Math.max(u * 0.17, ch * 2.1), 110, Math.max(260, W * 0.3));
     L.vsHud = { y: pad, h: hudH };
     L.vs = [0, 1].map(i => {
       const y0 = top + i * (blockH + gapY);
@@ -2335,7 +2388,7 @@ function drawNetBanner(t) {
   if (!char.net) return;
   const n = char.net, u = L.u, g = mazeGeom(), mh = maze.rows * g.cs;
   const size = Math.max(u * 0.028, Math.min(u * 0.04, g.cs * 0.7));
-  const w = Math.min(W * 0.9, size * 17, vsOn() ? g.mw : Infinity), h = size * 5.6;
+  const w = Math.min(W * 0.9, size * 14, vsOn() ? g.mw : Infinity), h = size * 3.7;
   const top = char.y >= maze.rows / 2;
   const cy = top ? g.oy + h / 2 + g.cs * 0.3 : g.oy + mh - h / 2 - g.cs * 0.3;
   const drop = easeOut(clamp((t - n.t0) / 260, 0, 1));
@@ -2345,20 +2398,20 @@ function drawNetBanner(t) {
   ctx.globalAlpha = drop;
   card(-w / 2, -h / 2, w, h, size * 0.8, C.panel, NET_COLOR);
   // 제목
-  text('🕸 그물에 걸렸어요! 다같이 흔드세요!', 0, -h / 2 + size * 1.05, size, NET_COLOR, 900);
-  // 진행 막대
-  const ratio = n.fill / NET_NEED, bw = w - size * 2, bh = size * 1.25, bx = -bw / 2, by = -size * 0.55;
+  text('🕸 그물! 모두 함께 흔들어요!', 0, -h / 2 + size * 1.0, size, NET_COLOR, 900);
+  // 진행 막대 (방향별 흔든 횟수는 각 방향 칸에 표시)
+  const ratio = n.fill / NET_NEED, bw = w - size * 2, bh = size * 1.25, bx = -bw / 2, by = -h / 2 + size * 1.9;
   rr(bx, by, bw, bh, bh / 2); ctx.fillStyle = C.track; ctx.fill();
   if (n.fill > 0) { rr(bx, by, Math.max(bh, bw * ratio), bh, bh / 2); ctx.fillStyle = NET_COLOR; ctx.fill(); }
   if (hit > 0) { rr(bx, by, bw, bh, bh / 2); ctx.strokeStyle = NET_COLOR; ctx.globalAlpha = drop * hit; ctx.lineWidth = size * 0.2; ctx.stroke(); ctx.globalAlpha = drop; }
-  text(`${n.fill} / ${NET_NEED}`, 0, by + bh / 2 + 1, size * 0.85, ratio > 0.45 ? '#FFFFFF' : C.ink, 900);
-  // 방향별 흔든 횟수 (도우미는 🤖)
-  const rowY = h / 2 - size * 1.05, cw = bw / 4;
-  DIRS.forEach((d, i) => {
-    const x = bx + cw * (i + 0.5);
-    const label = `${P[d].arrow} ${isBot(d) ? '🤖 ' : ''}${n.by[d]}번`;
-    text(label, x, rowY, size * 0.72, P[d].color, 800);
-  });
+  { // 막대 색과 바탕에 걸쳐도 읽히게 글자 테두리
+    const s = `앞으로 ${Math.max(0, NET_NEED - n.fill)}번`;
+    ctx.font = `900 ${size * 0.85}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.22;
+    ctx.strokeStyle = C.dark ? 'rgba(0,0,0,.7)' : 'rgba(255,255,255,.95)';
+    ctx.strokeText(s, 0, by + bh / 2 + 1);
+    text(s, 0, by + bh / 2 + 1, size * 0.85, C.ink, 900);
+  }
   ctx.restore();
 }
 
@@ -2482,8 +2535,8 @@ function drawCard(d, t) {
   const b = L.card[d], p = P[d], cd = cards[d];
   const joined = !!slots[d] && !(botsOnly && state !== 'lobby'); // 봇만 진행 중엔 모두 도우미로 표시
   const bot = !joined && state !== 'lobby';
-  // 도우미가 있을 때, 사람 차례에서 3초 넘게 멈춰 있으면 '내 차례' 알림
-  const myTurn = state === 'play' && joined && waitHuman && waitHuman.dir === d && hasBots() && t - waitHuman.since > 3000;
+  // 사람 담당 방향으로 가야 하는데 0.7초 넘게 멈춰 있으면 '지금!' 알림 (사람만 있어도 표시. 최단길 기준 추천)
+  const myTurn = state === 'play' && joined && !char.net && waitHuman && waitHuman.dir === d && t - waitHuman.since > 700;
   const shake = cd.shake > 0 ? Math.sin(t / 18) * cd.shake * L.u * 0.012 : 0;
   const sc = 1 + cd.pulse * 0.08;
   ctx.save();
@@ -2492,9 +2545,9 @@ function drawCard(d, t) {
   const x = -b.w / 2, y = -b.h / 2, r = Math.min(b.w, b.h) * 0.28;
 
   if (myTurn) {
-    const g = 0.5 + 0.5 * Math.sin(t / 150);
-    shape(x - 8, y - 8, b.w + 16, b.h + 16, r + 8);
-    ctx.lineWidth = 6; ctx.strokeStyle = p.color; ctx.globalAlpha = 0.3 + g * 0.7; ctx.stroke(); ctx.globalAlpha = 1;
+    const g = 0.5 + 0.5 * Math.sin(t / 150), o = Math.max(8, L.u * 0.009);
+    shape(x - o, y - o, b.w + o * 2, b.h + o * 2, r + o);
+    ctx.lineWidth = Math.max(6, L.u * 0.008); ctx.strokeStyle = p.color; ctx.globalAlpha = 0.45 + g * 0.55; ctx.stroke(); ctx.globalAlpha = 1;
   }
   if (bot) {
     ctx.save();
@@ -2520,32 +2573,35 @@ function drawCard(d, t) {
   }
 
   // 사람이 들어온 카드는 색 면 + 흰 글자, 나머지는 화살표만 방향 색이고 글자는 진하게
-  // 크림(인쇄): 방향 색 판 위 글자는 판마다 잘 읽히는 색 (노랑 위 흰 글자 방지)
-  const onColor = C.dirInk ? C.dirInk[d] : '#fff';
+  // 방향 색 판 위 글자: 테마가 판마다 글자색(dirInk)을 정해 두면 그것, 아니면 밝은 테마는 진한 글자 · 어두운 테마는 흰 글자
+  const darkOnColor = joined && !C.dark;
+  const onColor = C.dirInk ? C.dirInk[d] : darkOnColor ? C.ink : '#fff';
   const fg = joined ? onColor : C.ink;
-  const arrowC = joined ? onColor : p.color;
-  const sub = joined ? (C.dirInk ? onColor : 'rgba(255,255,255,.88)') : C.muted;
+  const arrowC = joined ? (C.dirInk ? onColor : '#fff') : p.color;
+  const sub = joined ? (C.dirInk ? onColor : darkOnColor ? 'rgba(30,32,48,.78)' : 'rgba(255,255,255,.88)') : C.muted;
+  const V = b.vertical; // 옆 칸은 폭이 좁아 상태를 더 짧게
   let status = joined ? '참가 완료' : '빈 자리';
-  if (state !== 'lobby' && joined && stats[d]) status = `${stats[d].moves}칸 이동`;
+  if (state !== 'lobby' && joined && stats[d]) status = `${stats[d].moves}칸`;
   if (bot) status = '🤖 도우미';
-  if (cd.wrong > 0) status = `${p.arrow} 방향만 가능!`;
-  if (myTurn) status = `지금 ${p.arrow} 차례!`;
-  if (cd.poked > 0 && cd.pokeFrom) status = `${P[cd.pokeFrom].arrow}가 콕! 찔렀어요`;
+  if (state === 'play' && char.net) status = `${char.net.by[d]}번 흔듦`;
+  if (cd.wrong > 0) status = V ? `${p.arrow}만!` : `${p.arrow} 방향만 가능!`;
+  if (myTurn) status = V ? '지금!' : '지금 흔들어요!';
+  if (cd.poked > 0 && cd.pokeFrom) status = V ? `${P[cd.pokeFrom].arrow} 콕!` : `${P[cd.pokeFrom].arrow}가 콕! 찔렀어요`;
 
   if (b.vertical) {
     const s = b.w;
-    arrowText(p.arrow, 0, y + b.h * 0.3, s * 0.42, arrowC);
-    text(p.label, 0, y + b.h * 0.6, s * 0.17, fg, 800);
-    text(status, 0, y + b.h * 0.8, s * 0.12, sub, 600);
+    arrowText(p.arrow, 0, y + b.h * 0.28, s * 0.42, arrowC);
+    text(p.label, 0, y + b.h * 0.58, s * 0.22, fg, 800);
+    text(status, 0, y + b.h * 0.8, s * (myTurn ? 0.2 : 0.17), myTurn ? (joined ? fg : p.color) : sub, myTurn ? 900 : 700);
   } else {
     // 화살표 + 글자 묶음을 카드 가운데에 (테마 글꼴 폭이 달라도 항상 가운데)
     const s = b.h, aw = s * 0.5, gap = s * 0.22;
-    ctx.font = `800 ${s * 0.3}px ${FONT}`; const lw = ctx.measureText(p.label).width;
-    ctx.font = `600 ${s * 0.2}px ${FONT}`; const sw = ctx.measureText(status).width;
+    ctx.font = `800 ${s * 0.32}px ${FONT}`; const lw = ctx.measureText(p.label).width;
+    ctx.font = `700 ${s * 0.24}px ${FONT}`; const sw = ctx.measureText(status).width;
     const gw = Math.min(b.w - s * 0.4, aw + gap + Math.max(lw, sw)), gx = -gw / 2;
     arrowText(p.arrow, gx + aw / 2, 0, s * 0.6, arrowC);
-    text(p.label, gx + aw + gap, -s * 0.12, s * 0.3, fg, 800, 'left');
-    text(status, gx + aw + gap, s * 0.22, s * 0.2, sub, 600, 'left');
+    text(p.label, gx + aw + gap, -s * 0.13, s * 0.32, fg, 800, 'left');
+    text(status, gx + aw + gap, s * 0.23, s * 0.24, myTurn ? (joined ? fg : p.color) : sub, myTurn ? 900 : 700, 'left');
   }
   ctx.restore();
 }
@@ -2684,6 +2740,19 @@ function drawHUD(t) {
 }
 
 // 대결: 팀 이름표 (방향 칸 줄 왼쪽) — 팀 색 + 이번 판 승수 별
+// 대결: 팀마다 [이름표·방향 칸·미로]를 팀 색 상자로 묶어 두 미로가 헷갈리지 않게
+function drawTeamZone() {
+  const V = L.vs[curTeam], T = TEAM[curTeam];
+  const rs = [V.badge, V.area, ...Object.values(V.card)];
+  const m = L.pad * 0.4;
+  const x0 = Math.min(...rs.map(r => r.x)) - m, y0 = Math.min(...rs.map(r => r.y)) - m;
+  const x1 = Math.max(...rs.map(r => r.x + r.w)) + m, y1 = Math.max(...rs.map(r => r.y + r.h)) + m;
+  ctx.save();
+  rr(x0, y0, x1 - x0, y1 - y0, L.u * 0.025);
+  ctx.globalAlpha = C.neon ? 0.14 : 0.09; ctx.fillStyle = T.color; ctx.fill();
+  ctx.globalAlpha = 0.75; ctx.lineWidth = Math.max(2, L.u * 0.004); ctx.strokeStyle = T.color; ctx.stroke();
+  ctx.restore();
+}
 function drawTeamBadge(t) {
   const b = L.vs[curTeam].badge, T = TEAM[curTeam], u = L.u;
   const lead = state !== 'lobby' && score[curTeam] > score[1 - curTeam];
@@ -2711,6 +2780,7 @@ function drawVsHUD(t) {
   monoText(fmt(elapsed), x + w - u * 0.02, sy, h * 0.2, C.muted, 700, 'right');
   if (!connected) text('서버 연결 끊김 - server.js가 켜져 있는지 확인하세요', W / 2, H - L.pad * 0.6, u * 0.018, C.danger, 700);
 }
+
 
 // 아이템 아이콘: 원 배지 없이 아이콘만 (r = 예전 배지 반지름, 자리 크기는 그대로)
 function itemBadge(k, x, y, r) {
@@ -2812,8 +2882,10 @@ function dim(a = 0.35) { ctx.fillStyle = `rgba(${C.dimRGB},${a})`; ctx.fillRect(
 
 function drawLobby(t) {
   dim(0.55);
-  const u = L.u;
-  const w = Math.min(L.area.w * 1.05, u * 1.05, W - L.pad * 2), h = Math.min(L.area.h * 1.02, u * 0.62);
+  const w = Math.min(L.area.w * (L.square ? 1 : 1.05), L.u * 1.05, W - L.pad * 2);
+  // 1:1 화면은 옆 칸 사이에 안내판이 들어가야 해서 폭이 좁음 → 안내판 속 글자·QR을 폭에 맞춰 같이 줄임
+  const u = L.square ? L.u * Math.min(1, w / (L.u * 0.95)) : L.u;
+  const h = Math.min(L.area.h * 1.02, u * 0.62);
   const b = panel(w, h);
   const qs = Math.min(h * 0.72, w * (L.square ? 0.33 : 0.4)); // 1:1 화면은 QR을 조금 줄여 오른쪽 글자 자리 확보
   const qx = b.x + w * 0.06, qy = b.y + (h - qs) / 2 - h * 0.03;
@@ -2851,7 +2923,7 @@ function drawLobby(t) {
     const bx = tx, by = b.y + h * 0.035;
     rr(bx, by, bw, bh, bh / 2); ctx.fillStyle = isItem ? '#FFC83D' : C.track; ctx.fill();
     text(label, bx + bw / 2, by + bh / 2 + 1, u * 0.024, isItem ? '#2B2D42' : C.ink, 800);
-    text('← 폰에서 바꿀 수 있어요 (V키)', bx + bw + u * 0.015, by + bh / 2 + 1, u * 0.016, C.muted, 600, 'left');
+    text('← 폰에서 바꿀 수 있어요', bx + bw + u * 0.015, by + bh / 2 + 1, u * 0.016, C.muted, 600, 'left');
   }
   y += u * 0.06;
   if (vs && mode !== 'item') {
@@ -2866,16 +2938,17 @@ function drawLobby(t) {
       text(ITEM[k].short, cx + u * 0.04, y + 1, u * 0.02, C.ink, 800, 'left');
       cx += u * 0.04 + w + u * 0.025;
     }
-  } else text('네 명이 한 캐릭터를 함께 움직여요', tx, y, u * 0.024, C.muted, 600, 'left');
+  } else text('네 명이 한 캐릭터를 함께 움직여요', tx, y, u * 0.026, C.muted, 700, 'left');
   y += u * 0.075;
   const steps = vs
     ? ['폰 카메라로 QR을 찍어요', match === 'vs2' ? '팀 고르고 방향 2개 (세로+가로)' : '팀 고르고 방향 하나 고르기', `"지금 시작" 누르기 (${match === 'vs2' ? 4 : 8}명이면 자동)`]
-    : ['폰 카메라로 QR을 찍어요', '맡을 방향을 하나 골라요', '폰의 "지금 시작" 누르기 (4명이면 자동)'];
+    : ['QR을 찍고 내 방향 하나 고르기', '폰의 "지금 시작" (4명이면 자동)', '📳 내 방향일 때 폰을 흔들면 한 칸!'];
   steps.forEach((s, i) => {
     ctx.beginPath(); ctx.arc(tx + u * 0.018, y, u * 0.018, 0, Math.PI * 2); ctx.fillStyle = P[DIRS[i]].color; ctx.fill();
     if (C.print) { ctx.lineWidth = Math.max(1.5, u * 0.0025); ctx.strokeStyle = C.ink; ctx.stroke(); }
     text(String(i + 1), tx + u * 0.018, y + 1, u * 0.02, C.dirInk ? C.dirInk[DIRS[i]] : '#fff', 800);
-    text(s, tx + u * 0.05, y, u * 0.026, C.ink, 700, 'left');
+    const key = !vs && i === 2; // 핵심 규칙(흔들기)은 굵고 크게
+    text(s, tx + u * 0.05, y, u * (key ? 0.03 : 0.026), key ? P[DIRS[i]].color : C.ink, key ? 900 : 700, 'left');
     y += u * 0.06;
   });
   y += u * 0.02;
@@ -2893,10 +2966,12 @@ function drawLobby(t) {
     });
   } else {
     text(`참가 ${n} / 4`, tx, y, u * 0.032, n === 4 ? C.good : C.ink, 800, 'left');
-    // 점 4개
+    // 방향 점 4개 (화살표로 어느 방향이 비었는지)
     DIRS.forEach((d, i) => {
-      ctx.beginPath(); ctx.arc(tx + u * 0.19 + i * u * 0.04, y, u * 0.013, 0, Math.PI * 2);
+      const cx = tx + u * 0.2 + i * u * 0.045;
+      ctx.beginPath(); ctx.arc(cx, y, u * 0.018, 0, Math.PI * 2);
       ctx.fillStyle = slots[d] ? P[d].color : C.track; ctx.fill();
+      text(P[d].arrow, cx, y + 1, u * 0.02, slots[d] ? (C.dirInk ? C.dirInk[d] : '#fff') : P[d].color, 900);
     });
   }
   y += u * 0.05;
@@ -3021,7 +3096,7 @@ function drawResult(t) {
 
   // 기여도
   y += h * 0.17;
-  text('누가 얼마나 움직였을까?', W / 2, y, u * 0.022, C.muted, 700);
+  text('네 방향이 함께 만든 기록', W / 2, y, u * 0.026, C.muted, 800);
   y += h * 0.07;
   const maxM = Math.max(1, ...DIRS.map(d => stats[d] ? stats[d].moves : 0));
   const barW = w * 0.5, rowH = h * 0.065;
@@ -3029,19 +3104,22 @@ function drawResult(t) {
   DIRS.forEach((d, i) => {
     const ry = y + i * rowH;
     const s = stats[d] || { moves: 0, bumps: 0 };
-    text(`${P[d].arrow} ${P[d].label}`, W / 2 - barW / 2 - u * 0.02, ry, u * 0.02, P[d].color, 800, 'right');
+    text(`${P[d].arrow} ${P[d].label}`, W / 2 - barW / 2 - u * 0.02, ry, u * 0.025, P[d].color, 800, 'right');
     rr(W / 2 - barW / 2, ry - rowH * 0.28, barW, rowH * 0.56, rowH * 0.28); ctx.fillStyle = C.track; ctx.fill();
-    const bw = Math.max(rowH * 0.56, barW * (s.moves / maxM) * k);
-    rr(W / 2 - barW / 2, ry - rowH * 0.28, bw, rowH * 0.56, rowH * 0.28); ctx.fillStyle = P[d].color; ctx.fill();
-    text(s.bot ? `${s.moves}칸 · 🤖 도우미` : `${s.moves}칸 · 벽꿍 ${s.bumps}`, W / 2 + barW / 2 + u * 0.02, ry, u * 0.018, C.muted, 700, 'left');
+    if (s.moves > 0) { // 0칸은 막대 없음
+      const bw = Math.max(rowH * 0.56, barW * (s.moves / maxM) * k);
+      rr(W / 2 - barW / 2, ry - rowH * 0.28, bw, rowH * 0.56, rowH * 0.28); ctx.fillStyle = P[d].color; ctx.fill();
+    }
+    text(s.bot ? `${s.moves}칸 · 🤖` : `${s.moves}칸`, W / 2 + barW / 2 + u * 0.02, ry, u * 0.024, C.muted, 800, 'left');
   });
 
+  // 다시 도전 안내는 처음부터 보이게 (4초 동안은 '잠시 후')
   if (el > 4000) {
     const a = 0.5 + 0.5 * Math.sin(t / 300);
     ctx.globalAlpha = 0.5 + a * 0.5;
-    text('아무나 폰을 흔들면 다시 도전!  (Enter)', W / 2, b.y + h - h * 0.06, u * 0.022, C.ink, 700);
+    text('아무나 폰을 흔들면 다시 도전!', W / 2, b.y + h - h * 0.06, u * 0.03, C.ink, 800);
     ctx.globalAlpha = 1;
-  }
+  } else text('잠시 후 폰을 흔들면 다시 도전할 수 있어요', W / 2, b.y + h - h * 0.06, u * 0.024, C.muted, 700);
 }
 
 // 대결 결과: 이긴 팀 + 점수 + 스테이지별 승리 팀 + 팀별 누가 얼마나 움직였나
@@ -3066,7 +3144,7 @@ function drawVsResult(t, el, b, w, h) {
   });
   // 팀별 이동 칸 수
   y += h * 0.16;
-  text('누가 얼마나 움직였을까?', W / 2, y, u * 0.022, C.muted, 700);
+  text('팀마다 함께 만든 기록', W / 2, y, u * 0.026, C.muted, 800);
   y += h * 0.07;
   const k = easeOut(clamp(el / 1200, 0, 1));
   const half = w * 0.42, barW = half * 0.5, rowH = h * 0.06;
@@ -3080,7 +3158,7 @@ function drawVsResult(t, el, b, w, h) {
       const bx = cx - barW / 2;
       text(P[d].arrow, bx - u * 0.015, ry, u * 0.022, P[d].color, 900, 'right');
       rr(bx, ry - rowH * 0.25, barW, rowH * 0.5, rowH * 0.25); ctx.fillStyle = C.track; ctx.fill();
-      rr(bx, ry - rowH * 0.25, Math.max(rowH * 0.5, barW * (s.moves / maxM) * k), rowH * 0.5, rowH * 0.25); ctx.fillStyle = T.color; ctx.fill();
+      if (s.moves > 0) { rr(bx, ry - rowH * 0.25, Math.max(rowH * 0.5, barW * (s.moves / maxM) * k), rowH * 0.5, rowH * 0.25); ctx.fillStyle = T.color; ctx.fill(); }
       text(s.bot ? `${s.moves}칸 🤖` : `${s.moves}칸`, bx + barW + u * 0.012, ry, u * 0.017, C.muted, 700, 'left');
     });
   });
@@ -3091,6 +3169,7 @@ function drawVsResult(t, el, b, w, h) {
     ctx.globalAlpha = 1;
   }
 }
+
 
 function drawParticles() {
   for (const p of particles) {
@@ -3137,6 +3216,7 @@ function frameBody(t) {
   drawBackground(t);
   drawFrameCorners();
   for (const ti of teamIdx()) withTeam(ti, () => {
+    if (vsOn()) drawTeamZone();
     const g = drawMaze(t);
     drawGimmicks(t, g);
     drawNetCell(t, g);
@@ -3156,6 +3236,23 @@ function frameBody(t) {
   else if (state === 'result') drawResult(t);
   drawParticles();
   drawScreenFrame();
+  drawFitNote(t);
+  requestAnimationFrame(frame);
+}
+
+// 비율·크기를 바꾸는 동안: 그림 상자 테두리(점선) + 가운데 안내 → 송출 화면에서 잘림 여부를 바로 확인
+function drawFitNote(t) {
+  if (!fitNote || t > fitNote.until) return;
+  const a = clamp((fitNote.until - t) / 400, 0, 1);
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.setLineDash([L.u * 0.02, L.u * 0.012]); ctx.lineWidth = Math.max(3, L.u * 0.006);
+  ctx.strokeStyle = '#FFD23F'; ctx.strokeRect(2, 2, W - 4, H - 4); ctx.setLineDash([]);
+  const s = L.u * 0.04;
+  ctx.font = `700 ${s}px ${FONT}`;
+  const bw = ctx.measureText(fitNote.text).width + s * 2, bh = s * 2;
+  ctx.fillStyle = 'rgba(0,0,0,.75)'; rr(W / 2 - bw / 2, H / 2 - bh / 2, bw, bh, bh * 0.3); ctx.fill();
+  text(fitNote.text, W / 2, H / 2, s, '#FFD23F', 700);
+  ctx.restore();
 }
 
 themeReady = true;

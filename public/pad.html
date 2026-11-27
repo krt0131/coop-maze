@@ -292,6 +292,7 @@ let myDirs = [];    // 내 방향들 (2vs2는 세로 1 + 가로 1)
 let myTeam = '';    // '' 협동 | 'A' 1팀 | 'B' 2팀
 let match = 'coop'; // 'coop' 협동 | 'vs2' 2vs2 | 'vs4' 4vs4 — 서버가 알려줌
 let pickTeam = 'A'; // 자리 고르기 화면에서 보고 있는 팀
+let myKeys = [];    // 서버가 알려 준 내 자리 이름 ('up' 또는 'A_up')
 let pend = [];      // 고르는 중인 방향 (색이 채워짐)
 let joining = false; // 색 채움을 보여주는 동안 중복 입력 막기
 const TEAMC = { A: { name:'1팀', color:'#FF5A5F' }, B: { name:'2팀', color:'#3B82F6' } };
@@ -332,7 +333,9 @@ function show(id) {
 }
 
 function renderChoose() {
-  const canMatch = phase === 'lobby' || phase === 'result';
+  // 이미 누가 참가해 있으면 참가 안 한 폰은 모드를 못 바꿈 (서버도 막음)
+  const anyJoined = Object.values(slots).some(Boolean);
+  const canMatch = (phase === 'lobby' || phase === 'result') && !(anyJoined && !myKeys.length);
   $('matchSel').classList.toggle('lock', !canMatch);
   for (const b of $('matchSel').children) b.classList.toggle('sel', b.dataset.match === match);
   const vs = match !== 'coop';
@@ -352,7 +355,7 @@ function renderChoose() {
   let free = 0;
   for (const b of document.querySelectorAll('.pick')) {
     const d = b.dataset.dir, k = keyOf(d, pickTeam);
-    const taken = slots[k] && slots[k] !== pid;
+    const taken = !!slots[k] && !myKeys.includes(k); // 서버는 가명만 주므로 내 자리 목록으로 구분
     b.classList.toggle('taken', !!taken);
     b.classList.toggle('sel', pend.includes(d));
     if (!taken) free++;
@@ -374,6 +377,7 @@ for (const b of $('matchSel').children) {
     buzz(15);
     const r = await post('/match', { pid, match: b.dataset.match });
     if (r.match) { match = r.match; pend = []; renderChoose(); }
+    if (r.reason === 'locked') { $('pendInfo').style.color = 'var(--muted)'; $('pendInfo').textContent = '이미 참가한 사람이 있어서 모드를 바꿀 수 없어요'; }
   });
 }
 for (const b of $('teamSel').children) {
@@ -490,6 +494,7 @@ $('startBtn').addEventListener('click', async () => {
 // 내 자리 정하기: dirs = 내 방향들, team = '' | 'A' | 'B'
 function setMine(dirs, team = '') {
   myDirs = dirs || []; myTeam = team || ''; myDir = myDirs[0] || null;
+  if (!myDirs.length) myKeys = [];
   if (myDir) { pend = []; renderPad(); show('pad'); }
   else { renderChoose(); show('choose'); }
 }
@@ -497,7 +502,7 @@ function setMine(dirs, team = '') {
 async function join(dirs, btn) {
   const body = match === 'coop' ? { pid, dir: dirs[0] } : { pid, team: pickTeam, dirs };
   const r = await post('/join', body);
-  if (r.ok) { buzz(20); setMine(r.keys.map(k => k.includes('_') ? k.slice(2) : k), match === 'coop' ? '' : pickTeam); }
+  if (r.ok) { buzz(20); myKeys = r.keys || []; setMine(r.keys.map(k => k.includes('_') ? k.slice(2) : k), match === 'coop' ? '' : pickTeam); }
   else {
     pend = []; renderChoose();
     if (r.reason === 'taken' && btn) { btn.classList.add('shake'); setTimeout(() => btn.classList.remove('shake'), 300); }
@@ -700,6 +705,7 @@ function applyState(r) {
   if (r.theme && r.theme !== theme) applyTheme(r.theme);
   if (r.poke && r.poke.from) showPoked(r.poke.from);
   setNet(r.net);
+  myKeys = r.keys || [];
   const dirs = r.dirs || (r.dir ? [r.dir] : []), team = r.team || '';
   if (dirs.join() !== myDirs.join() || team !== myTeam) setMine(dirs, team);
   else if (myDir) renderPad();
