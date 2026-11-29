@@ -71,19 +71,19 @@ const THEMES = {
     danger: '#FF6B7A', record: '#FFB347', emptyCard: 'rgba(11,19,48,.6)',
   },
   nature: {
-    // 자연: 게임 지도처럼 내려다본 숲속 산울타리 미로. 이끼 낀 풀밭 길 + 짙은 울타리 + 따뜻한 등불
-    // 방향 색은 꽃 빛깔(장미·해바라기·물빛·라벤더), 판은 양피지 + 짙은 울타리 초록 테두리
+    // 자연: 햇살 드는 숲속 옛 정원. 연두 풀밭 위 돌길 + 크림색 돌담(청록 그늘) + 가장자리 덤불
+    // 방향 색은 꽃 빛깔(장미·해바라기·물빛·라벤더), 판은 밝은 양피지 + 청록 테두리
     label: '자연', nature: true, dark: false, padK: 0.025,
     font: '"Jua","Gowun Dodum","Pretendard","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif',
     dirs: { up: '#D9475E', right: '#F0B02C', down: '#2F86C8', left: '#8B5CC8' },
     dirInk: { up: '#FFFFFF', right: '#3A2A05', down: '#FFFFFF', left: '#FFFFFF' },
-    bg: '#13210E', ink: '#1F2A14', muted: '#4F5A3F', floor: '#4B5A29', line: '#D3C6A2',
-    wall: '#1C3115', wallShade: '#050A03', exit: '#F0B02C', exitInk: '#3A2A05', panel: '#F4EBD3', cardLine: '#2A4219',
-    shadowRGB: '5,10,3', dimRGB: '10,16,8', good: '#2E7D32', track: '#E2D6B6',
+    bg: '#245A50', ink: '#1F3A33', muted: '#4D6A5E', floor: '#9DCB42', line: '#D9D0A8',
+    wall: '#EFE6C2', wallShade: '#3D7165', exit: '#F0B02C', exitInk: '#3A2A05', panel: '#FBF6E2', cardLine: '#2F6B5E',
+    shadowRGB: '16,52,46', dimRGB: '18,56,50', good: '#2E7D32', track: '#E6DEBE',
     frozenFill: '#E4F1FB', frozenTrack: '#C4DDF2', chipBg: '#F0B02C', chipInk: '#3A2A05',
-    charFill: '#FFFFFF', charLine: '#22331A', charEye: '#22331A', badgeFill: '#F4EBD3',
-    iceFill: 'rgba(190,225,245,.55)', startMark: 'rgba(255,230,160,.14)', popupStroke: '#1F2A14',
-    danger: '#C8372D', record: '#D9475E', emptyCard: 'rgba(244,235,211,.78)', wallInk: '#F4EBD3',
+    charFill: '#FFFFFF', charLine: '#1F3A33', charEye: '#1F3A33', badgeFill: '#FBF6E2',
+    iceFill: 'rgba(190,225,245,.6)', startMark: 'rgba(255,255,255,.3)', popupStroke: '#1F3A33',
+    danger: '#C8372D', record: '#D9475E', emptyCard: 'rgba(251,246,226,.82)', wallInk: '#2F5A4F',
   },
 };
 const C = {};
@@ -105,13 +105,13 @@ function applyTheme(name) {
 let bgCache = null, mazeCache = null, frameCache = null, themeReady = false;
 // 아이템전 아이템: detour = 최단 경로에서 벗어났다 돌아오는 데 드는 추가 칸수(왕복)
 const ITEM = {
-  star:  { icon: '⭐', color: '#FFC83D', ink: '#B87A00', name: '별',     desc: '기록 -4초',       short: '기록 -4초',  label: '-4초',     detour: 4 },
+  star:  { icon: '⭐', color: '#FFC83D', ink: '#B87A00', name: '별',     desc: '기록 -4초',       short: '기록 -4초',  label: '−4초',     detour: 4 },
   glass: { icon: '⏳', color: '#5B9BFF', ink: '#2F6FD6', name: '모래시계', desc: '타이머 2초 정지', short: '타이머 정지', label: '2초 정지', detour: 2 },
-  boost: { icon: '🚀', color: '#FF7A45', ink: '#D9541E', name: '로켓',   desc: '출구 쪽 5칸 질주', short: '5칸 질주',  label: '5칸 부스트', detour: 2 },
+  boost: { icon: '🚀', color: '#FF7A45', ink: '#D9541E', name: '로켓',   desc: '출구 쪽 5칸 질주', short: '5칸 질주',  label: '질주!', detour: 2 },
 };
 // 대결 아이템전 전용: 상대 팀 방해 (대결은 먼저 탈출하는 경주라 기록 −4초·타이머 정지는 의미 없음)
 ITEM.freeze = { icon: '❄', color: '#38BDF8', ink: '#0E7BB0', name: '얼리기',   desc: '상대 팀 2초 멈춤',     short: '상대 얼리기', label: '상대 얼림', detour: 2 };
-ITEM.swap   = { icon: '🔀', color: '#A855F7', ink: '#7A2FC2', name: '뒤죽박죽', desc: '상대 팀 3초 방향 반대', short: '상대 뒤죽박죽', label: '뒤죽박죽', detour: 2 };
+ITEM.swap   = { icon: '🔀', color: '#A855F7', ink: '#7A2FC2', name: '뒤죽박죽', desc: '상대 팀 3초 방향 반대', short: '상대 뒤죽박죽', label: '상대 뒤죽박죽', detour: 2 };
 const FREEZE_MS = 2000, SWAP_MS = 3000;
 const OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
 const ITEM_KEYS = ['star', 'glass', 'boost'];
@@ -831,7 +831,7 @@ function stepChar(slot) {
     char.hole = { h, slot, from: { x: char.fx, y: char.fy }, t0: now(), at: now() + char.dur + 260 };
     queue = [];
     sfx.hole();
-    if (!seenGimmick.hole) { seenGimmick.hole = 1; popup(ex, ey, '🕳 블랙홀 → ⚪ 화이트홀!', h.color); }
+    if (!seenGimmick.hole) { seenGimmick.hole = 1; popup(ex, ey, '슝!', h.color); }
     return;
   }
   followHuman(slot, char.fx, char.fy);
@@ -924,7 +924,7 @@ function pickItem(x, y) {
     if (it.type === 'freeze') { oc.frozenUntil = Math.max(oc.frozenUntil || 0, t) + FREEZE_MS; sfx.freeze(); }
     else { oc.swapUntil = Math.max(oc.swapUntil || 0, t) + SWAP_MS; sfx.swap(); }
     teams[oi].queue.length = 0; // 상대가 쌓아 둔 입력은 버림
-    popup(x, y, `${I.icon} ${TEAM[oi].name}에게 ${I.name}!`, I.color);
+    popup(x, y, `${I.icon} ${I.label}`, I.color);
     effectFx[oi] = { type: it.type, t0: t };
   } else {
     // 부스트: 아이템 칸 도착 직후부터 출구 쪽 최단 경로를 따라 5칸 자동 질주 (눈에 보이게 한 칸씩)
@@ -985,6 +985,7 @@ function connect() {
         slots = next;
       });
       if (m.mode && m.mode !== mode) { mode = m.mode; lastActivity = now(); }
+      syncModeUI();
       if (themeSynced && m.theme && m.theme !== themeName) applyTheme(m.theme);
       if (joinedCount() !== before) lastActivity = now();
     } else if (m.t === 'swipe') {
@@ -1041,7 +1042,7 @@ addEventListener('keydown', e => {
   } else if (k === 'n' || k === 'N') {
     skipStage();
   } else if (k === 'm' || k === 'M') {
-    if (state === 'lobby' || state === 'result') post('/mode', { mode: mode === 'item' ? 'normal' : 'item' });
+    if (state === 'lobby' || state === 'result') setMode(mode === 'item' ? 'normal' : 'item');
   } else if (k === 't' || k === 'T') {
     const names = Object.keys(THEMES);
     setTheme(names[(names.indexOf(themeName) + 1) % names.length]);
@@ -1060,6 +1061,17 @@ function toggleFull() {
 document.getElementById('gear').onclick = toggleSettings;
 document.getElementById('themeSel').value = themeName;
 document.getElementById('themeSel').onchange = e => setTheme(e.target.value);
+// 게임 방식(일반전/아이템전): PC 설정에서도 바꿈. 게임 중이면 서버가 거절 → 원래 값으로 되돌리고 안내
+function syncModeUI() { const s = document.getElementById('modeSel'); if (s) s.value = mode; }
+function setMode(m) {
+  post('/mode', { mode: m }).then(r => {
+    if (r && r.ok) { mode = r.mode; lastActivity = now(); }
+    else fitNote = { text: '게임 방식은 대기·결과 화면에서만 바꿀 수 있어요', until: performance.now() + 2200 };
+    syncModeUI();
+  });
+}
+document.getElementById('modeSel').onchange = e => setMode(e.target.value);
+syncModeUI();
 // 게임 종료: 실수 방지로 3초 안에 두 번 눌러야 종료
 const quitBtn = document.getElementById('quitBtn');
 let quitArmed = 0;
@@ -1084,7 +1096,21 @@ function showShutdown() {
 }
 document.getElementById('closeSettings').onclick = () => settingsEl.classList.remove('open');
 // 설정 창 바깥(게임 화면)을 클릭해도 닫힘
-cv.addEventListener('pointerdown', () => settingsEl.classList.remove('open'));
+cv.addEventListener('pointerdown', e => {
+  settingsEl.classList.remove('open');
+  if (state === 'lobby' && overModeBadge(e)) setMode(mode === 'item' ? 'normal' : 'item');
+});
+// 대기 화면의 모드 배지: 마우스를 올리면 손가락 모양 + 테두리
+let modeBadgeBox = null, modeBadgeHover = false;
+function overModeBadge(e) {
+  const b = modeBadgeBox; if (!b) return false;
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height;
+  return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+}
+cv.addEventListener('pointermove', e => {
+  modeBadgeHover = state === 'lobby' && overModeBadge(e);
+  cv.style.cursor = modeBadgeHover ? 'pointer' : '';
+});
 document.getElementById('resetSlots').onclick = () => { post('/reset'); toLobby(); };
 document.getElementById('toLobby').onclick = toLobby;
 document.getElementById('fullscreen').onclick = toggleFull;
@@ -1479,316 +1505,235 @@ function drawBackground(t) {
 // ---------------- 자연 테마 (숲속 산울타리 미로) ----------------
 // 게임 지도처럼 위에서 내려다본 숲속 미로: 빽빽한 숲에 둘러싸인 풀밭 길 + 가운데로 밟혀 난 흙길 +
 // 작은 잎이 촘촘한 산울타리(둘레 바닥에 짙은 그늘) + 울타리 끝마다 등불 + 가운데는 밝고 가장자리는 어두운 조명.
-// 질감(잎·풀·흙)은 타일을 한 번 만들어 패턴으로 채움 → 큰 동그라미를 흩뿌린 것보다 훨씬 촘촘하고 자연스러움
 // 화면 테두리 장식 자리 (지금 테마들은 쓰지 않음, 그리기 순서는 그대로 둠)
 function drawScreenFrame() {}
 function drawFrameCorners() {}
-const HEDGE_PAL = ['#0F1C0B', '#162812', '#1F3517', '#29441D', '#345423', '#41662B', '#527A35'];
-const CANOPY_PAL = ['#0B150A', '#11200E', '#182C13', '#203819', '#2A471F', '#365726'];
-
-// 질감 타일 (화면 배율 DPR까지 반영해 선명하게). key마다 한 번만 만듦
-const texCache = {};
-function texTile(key, size, draw) {
-  const k = `${key}|${DPR}`;
-  if (texCache[k]) return texCache[k];
-  const c = document.createElement('canvas'); c.width = c.height = Math.round(size * DPR);
-  const g = c.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
-  draw(g, size);
-  const pat = g.createPattern(c, 'repeat');
-  pat.setTransform(new DOMMatrix().scale(1 / DPR)); // 그리는 쪽 ctx도 DPR배라서 되돌림
-  return (texCache[k] = pat);
-}
-// 잎 타일: 작은 잎(가늘고 긴 타원)을 어두운 것부터 밝은 것 순으로 빽빽하게 겹침. 이음매가 안 보이게 가장자리는 반대편에도 찍음
-function leafTile(key, pal, size = 140, n = 2600, leaf = 2.4) {
-  return texTile(key, size, (g, S) => {
-    let sd = key.length * 977 + 13; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647;
-    g.fillStyle = pal[0]; g.fillRect(0, 0, S, S);
-    for (let i = 0; i < n; i++) {
-      const t = i / n, ci = Math.min(pal.length - 1, Math.floor(t * (pal.length - 1) + R() * 1.6));
-      const x = R() * S, y = R() * S, rx = leaf * (0.6 + R() * 0.8), ry = rx * (0.35 + R() * 0.25), a = R() * Math.PI;
-      g.fillStyle = pal[ci]; g.globalAlpha = 0.65 + R() * 0.35;
-      for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) {
-        if (ox && Math.abs(x + ox - S / 2) > S / 2 + rx * 2) continue;
-        if (oy && Math.abs(y + oy - S / 2) > S / 2 + rx * 2) continue;
-        g.beginPath(); g.ellipse(x + ox, y + oy, rx, ry, a, 0, Math.PI * 2); g.fill();
-      }
-    }
-    g.globalAlpha = 1;
-  });
-}
-// 풀밭 타일: 얼룩진 큰 반점 + 가는 풀잎
-function grassTile() {
-  return texTile('grass', 180, (g, S) => {
-    let sd = 4401; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647;
-    g.fillStyle = '#4A5A2A'; g.fillRect(0, 0, S, S);
-    for (let i = 0; i < 70; i++) {
-      const x = R() * S, y = R() * S, r = 8 + R() * 22, light = R() < 0.5;
-      const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, light ? 'rgba(110,125,55,.28)' : 'rgba(20,30,10,.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr;
-      for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S], [S, S], [-S, -S], [S, -S], [-S, S]]) { g.beginPath(); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); g.fill(); }
-    }
-    g.lineCap = 'round';
-    for (let i = 0; i < 1400; i++) {
-      const x = R() * S, y = R() * S, l = 1.5 + R() * 3, a = -Math.PI / 2 + (R() - 0.5) * 0.9;
-      g.strokeStyle = R() < 0.5 ? `rgba(18,28,8,${0.35 + R() * 0.3})` : `rgba(${120 + R() * 40},${135 + R() * 40},${60 + R() * 20},${0.18 + R() * 0.22})`;
-      g.lineWidth = 0.6 + R() * 0.6;
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
-    }
-  });
-}
-// 흙길 타일: 마른 흙 + 잔돌 + 풀 조금
-function dirtTile() {
-  return texTile('dirt', 150, (g, S) => {
-    let sd = 9127; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647;
-    g.fillStyle = '#6B5B33'; g.fillRect(0, 0, S, S);
-    for (let i = 0; i < 50; i++) {
-      const x = R() * S, y = R() * S, r = 6 + R() * 16;
-      const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, R() < 0.5 ? 'rgba(150,128,80,.3)' : 'rgba(45,38,18,.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-    }
-    for (let i = 0; i < 900; i++) {
-      const s = 0.6 + R() * 1.6;
-      g.fillStyle = R() < 0.6 ? `rgba(40,32,15,${0.3 + R() * 0.3})` : `rgba(185,165,115,${0.25 + R() * 0.3})`;
-      g.fillRect(R() * S, R() * S, s, s);
-    }
-  });
-}
-
-// 나무 꼭대기 하나: 잎 질감 원 + 둥근 명암(왼쪽 위 밝고 오른쪽 아래 어둡게) + 바닥 그림자
-function canopy(x, y, r, pat, shade = 1) {
-  ctx.save();
-  ctx.filter = `blur(${Math.max(2, r * 0.18)}px)`;
-  ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); ctx.ellipse(x + r * 0.22, y + r * 0.28, r * 1.02, r * 0.96, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.filter = 'none';
-  ctx.fillStyle = pat; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.05);
-  g.addColorStop(0, `rgba(150,190,90,${0.16 * shade})`); g.addColorStop(0.55, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${0.55 * shade})`);
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-// 숲 배경: 화면 전체를 겹겹이 나무 꼭대기로 + 군데군데 이끼 낀 바위
+// 자연 테마 색: 햇살 드는 숲속 옛 정원 (밝은 연두 풀밭 + 크림색 돌담·돌길 + 청록 그늘·덤불)
+const NAT = {
+  grass: '#9DCB42', grassLt: 'rgba(205,235,110,.45)', grassDk: 'rgba(95,150,40,.35)',
+  stones: ['#D6E29C', '#CCDB90', '#DFE8AE'], stoneEdge: 'rgba(80,125,40,.5)',
+  top: ['#EFE6C2', '#E8DDB3', '#F5EDCF', '#E2D5A6'], topGap: '#C9BA86',
+  face: ['#5E9C8B', '#558F80', '#67A694'], faceGap: '#3D7165',
+  shade: 'rgba(28,84,74,.42)', moss: ['#8CC63F', '#76B035', '#A5D650'],
+  bush: ['#1A4744', '#245A50', '#30705A', '#468A57', '#63A65C'],
+};
 function natureBackground() {
-  const key = `nature|${W}x${H}|${DPR}`;
+  const key = `nature2|${W}x${H}|${DPR}`;
   if (!bgCache || bgCache.key !== key) bgCache = { key, cv: offscreen(() => {
     const u = Math.min(W, H), R = rand(7302);
-    const deep = leafTile('canopyDeep', CANOPY_PAL.slice(0, 4), 160, 2400, 3);
-    const leaf = leafTile('canopy', CANOPY_PAL, 160, 2600, 3.2);
-    ctx.fillStyle = deep; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, W, H);
-    // 큰 나무부터 작은 나무 순으로 (나중 것이 위에 겹침)
+    // 바탕: 가운데 햇빛 받은 풀빛 → 가장자리 짙은 청록
+    const g = ctx.createRadialGradient(W / 2, H / 2, u * 0.15, W / 2, H / 2, Math.max(W, H) * 0.72);
+    g.addColorStop(0, '#86BB3E'); g.addColorStop(0.55, '#5A9446'); g.addColorStop(1, '#245A50');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // 납작한 풀 얼룩 (밝은 곳·어두운 곳)
+    for (let i = 0; i < 70; i++) {
+      const x = R() * W, y = R() * H, r = u * (0.03 + R() * 0.07);
+      ctx.fillStyle = R() < 0.5 ? 'rgba(200,232,110,.16)' : 'rgba(30,80,60,.18)';
+      ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // 덤불: 화면 가장자리일수록 많고 크게
     const area = (W * H) / (1280 * 800);
-    for (const [k, n] of [[0.11, 26], [0.085, 40], [0.065, 55]]) {
-      for (let i = 0; i < n * area; i++) canopy(R() * W, R() * H, u * k * (0.7 + R() * 0.5), leaf, 1);
+    for (let i = 0; i < 140 * area; i++) {
+      const x = R() * W, y = R() * H, d = Math.min(x, W - x, y, H - y) / u;
+      if (d > 0.22 && R() < 0.85) continue;
+      bush(x, y, u * (0.04 + R() * 0.05) * (d < 0.1 ? 1.4 : 1), R);
     }
-    // 바위: 회색 돌 + 위쪽 밝은 면 + 이끼
-    for (let i = 0; i < 9; i++) {
-      const x = R() * W, y = R() * H, r = u * (0.014 + R() * 0.016), a = R() * 3;
-      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
-      ctx.filter = `blur(${Math.max(1, r * 0.25)}px)`; ctx.fillStyle = 'rgba(0,0,0,.55)';
-      ctx.beginPath(); ctx.ellipse(r * 0.25, r * 0.3, r, r * 0.75, 0, 0, Math.PI * 2); ctx.fill(); ctx.filter = 'none';
-      const g = ctx.createLinearGradient(-r, -r, r, r); g.addColorStop(0, '#8A929A'); g.addColorStop(0.5, '#5E666E'); g.addColorStop(1, '#353B41');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(70,95,40,.45)'; ctx.beginPath(); ctx.ellipse(-r * 0.2, -r * 0.25, r * 0.5, r * 0.3, 0.4, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    }
-    // 가장자리로 갈수록 더 어둡게
-    const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.5)');
+    const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.4, W / 2, H / 2, Math.max(W, H) * 0.75);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(12,45,42,.4)');
     ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
   }) };
   ctx.drawImage(bgCache.cv, 0, 0, W, H);
 }
+// 덤불 하나: 둥근 덩어리 몇 개를 그림자 → 몸 → 밝은 윗면 순으로 평면 여러 톤
+function bush(x, y, r, R) {
+  const blobs = [];
+  const n = 5 + Math.floor(R() * 3);
+  for (let i = 0; i < n; i++) {
+    const a = R() * Math.PI * 2, d = r * (i ? 0.35 + R() * 0.25 : 0);
+    blobs.push([x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, r * (0.45 + R() * 0.25)]);
+  }
+  const layer = (dx, dy, k, color) => {
+    ctx.fillStyle = color; ctx.beginPath();
+    for (const [bx, by, br] of blobs) { ctx.moveTo(bx + dx + br * k, by + dy); ctx.arc(bx + dx, by + dy, br * k, 0, Math.PI * 2); }
+    ctx.fill();
+  };
+  layer(r * 0.12, r * 0.22, 1, 'rgba(10,38,36,.45)');
+  layer(0, 0, 1, NAT.bush[0]);
+  layer(-r * 0.06, -r * 0.08, 0.86, NAT.bush[1]);
+  layer(-r * 0.14, -r * 0.18, 0.62, NAT.bush[2]);
+  layer(-r * 0.2, -r * 0.26, 0.34, NAT.bush[3]);
+  ctx.fillStyle = NAT.bush[4];
+  for (let i = 0; i < 6; i++) {
+    const [bx, by, br] = blobs[Math.floor(R() * blobs.length)];
+    ctx.beginPath(); ctx.ellipse(bx - br * (0.1 + R() * 0.4), by - br * (0.2 + R() * 0.4), br * 0.12, br * 0.07, R() * 3, 0, Math.PI * 2); ctx.fill();
+  }
+}
 
-// 숲속 산울타리 미로판
+// 숲속 옛 정원 미로판: 풀밭 위 돌길(통로) + 크림색 돌담(벽, 윗면 + 청록 앞면으로 살짝 입체)
 function natureMazeLayer(cs, ox, oy, mw, mh) {
   const inside = (x, y) => y >= 0 && y < maze.rows && x >= 0 && x < maze.cols;
   const isWall = (x, y) => inside(x, y) && maze.grid[y][x] === '#';
   const isFloor = (x, y) => inside(x, y) && maze.grid[y][x] !== '#';
-  const cx = x => ox + (x + 0.5) * cs, cy = y => oy + (y + 0.5) * cs;
-  const m = cs * 0.6; // 울타리 바깥 풀밭 테두리
-  const linkPath = (g, test) => {
-    g.beginPath();
-    for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) {
-      if (!test(x, y)) continue;
-      g.moveTo(cx(x), cy(y)); g.lineTo(cx(x) + 0.01, cy(y));
-      if (test(x + 1, y)) { g.moveTo(cx(x), cy(y)); g.lineTo(cx(x + 1), cy(y)); }
-      if (test(x, y + 1)) { g.moveTo(cx(x), cy(y)); g.lineTo(cx(x), cy(y + 1)); }
+  const R = rand(maze.grid.join('').split('#').length * 53 + maze.cols * 977 + 7);
+  const m = cs * 0.45, fh = cs * 0.26; // fh = 돌담 앞면 높이
+  // 1) 풀밭 판 + 바깥 그림자
+  ctx.save();
+  ctx.filter = `blur(${Math.max(3, cs * 0.25)}px)`;
+  rr(ox - m + cs * 0.12, oy - m + cs * 0.22, mw + m * 2, mh + m * 2, cs * 0.5); ctx.fillStyle = 'rgba(12,45,42,.5)'; ctx.fill();
+  ctx.filter = 'none';
+  rr(ox - m, oy - m, mw + m * 2, mh + m * 2, cs * 0.5); ctx.fillStyle = NAT.grass; ctx.fill();
+  ctx.clip();
+  for (let i = 0; i < maze.cols * maze.rows * 0.7; i++) {
+    const x = ox - m + R() * (mw + m * 2), y = oy - m + R() * (mh + m * 2), r = cs * (0.35 + R() * 0.8);
+    ctx.fillStyle = R() < 0.55 ? NAT.grassLt : NAT.grassDk;
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.55, (R() - 0.5) * 0.6, 0, Math.PI * 2); ctx.fill();
+  }
+  // 2) 디딤돌: 통로 칸마다 2×2 자리에 드문드문 (길은 풀빛, 담은 크림색으로 확실히 구분되게)
+  const stone = (px, py, w, h) => {
+    const r = Math.min(w, h) * 0.48;
+    rr(px - w / 2, py - h / 2 + cs * 0.03, w, h, r); ctx.fillStyle = NAT.stoneEdge; ctx.fill();
+    rr(px - w / 2, py - h / 2, w, h, r); ctx.fillStyle = NAT.stones[Math.floor(R() * NAT.stones.length)]; ctx.fill();
+  };
+  for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) {
+    if (!isFloor(x, y)) continue;
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+      if (R() < 0.55) continue;
+      const w = cs * (0.22 + R() * 0.08), h = cs * (0.16 + R() * 0.06);
+      stone(ox + (x + 0.27 + i * 0.46) * cs + (R() - 0.5) * cs * 0.1, oy + (y + 0.27 + j * 0.46) * cs + (R() - 0.5) * cs * 0.1, w, h);
+    }
+  }
+  // 풀포기: 길 틈·풀밭에 작은 풀잎 세 가닥, 가끔 작은 꽃
+  ctx.lineCap = 'round';
+  const tuft = (px, py, s) => {
+    ctx.strokeStyle = R() < 0.5 ? '#6FA62E' : '#B7DC5C'; ctx.lineWidth = Math.max(1, s * 0.22);
+    ctx.beginPath();
+    for (const a of [-0.5, 0, 0.5]) { ctx.moveTo(px, py); ctx.lineTo(px + Math.sin(a) * s, py - Math.cos(a) * s); }
+    ctx.stroke();
+  };
+  for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) {
+    if (!isFloor(x, y)) continue;
+    if (R() < 0.6) tuft(ox + (x + R()) * cs, oy + (y + R()) * cs, cs * (0.1 + R() * 0.08));
+    if (R() < 0.12) {
+      const fx = ox + (x + 0.15 + R() * 0.7) * cs, fy = oy + (y + 0.15 + R() * 0.7) * cs, fr = cs * 0.045;
+      ctx.fillStyle = R() < 0.5 ? '#FFFFFF' : '#9FD3F5';
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.beginPath(); ctx.arc(fx + dx * fr, fy + dy * fr, fr, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = '#F5C542'; ctx.beginPath(); ctx.arc(fx, fy, fr * 0.8, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+  // 3) 돌담 그림자 (빛은 왼쪽 위 → 오른쪽 아래로 청록 그늘)
+  ctx.save();
+  ctx.filter = `blur(${Math.max(1.5, cs * 0.06)}px)`;
+  ctx.fillStyle = NAT.shade; ctx.beginPath();
+  for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) if (isWall(x, y)) ctx.rect(ox + x * cs + cs * 0.14, oy + y * cs + cs * 0.18, cs, cs);
+  ctx.fill(); ctx.filter = 'none';
+  ctx.restore();
+  // 돌담 모양: 윗면(아래도 담이면 칸 전체, 아니면 앞면 높이만큼 짧게) / 앞면(아래가 통로인 칸의 밑부분)
+  const topPath = () => {
+    ctx.beginPath();
+    for (let y = 0; y < maze.rows; y++) {
+      let x = 0;
+      while (x < maze.cols) {
+        if (!isWall(x, y)) { x++; continue; }
+        const below = isWall(x, y + 1);
+        let x2 = x;
+        while (x2 + 1 < maze.cols && isWall(x2 + 1, y) && isWall(x2 + 1, y + 1) === below) x2++;
+        ctx.rect(ox + x * cs, oy + y * cs, (x2 - x + 1) * cs, below ? cs + 0.5 : cs - fh);
+        x = x2 + 1;
+      }
     }
   };
-  // 1) 풀밭 (숲과의 경계는 흐리게 번짐)
-  ctx.save();
-  ctx.filter = `blur(${Math.max(3, cs * 0.3)}px)`;
-  rr(ox - m, oy - m, mw + m * 2, mh + m * 2, cs * 0.35); ctx.fillStyle = '#2E3A18'; ctx.fill();
-  ctx.filter = 'none';
-  rr(ox - m * 0.75, oy - m * 0.75, mw + m * 1.5, mh + m * 1.5, cs * 0.25); ctx.fillStyle = grassTile(); ctx.fill();
-  ctx.clip();
-  // 2) 밟혀 난 흙길: 선 하나로 긋지 않고, 길 가운데를 따라 흐릿한 흙 자국을 불규칙하게 찍음
-  //    (좌우로 구불구불 + 크기·짙기 들쭉날쭉 + 군데군데 풀이 다시 덮인 곳) → 사람들이 다니며 닳은 길처럼
-  {
-    const R2 = rand(maze.grid.join('').split('#').length * 53 + 7);
-    const mk = document.createElement('canvas'); mk.width = Math.round(W * DPR); mk.height = Math.round(H * DPR);
-    const g2 = mk.getContext('2d'); g2.setTransform(DPR, 0, 0, DPR, 0, 0);
-    const blot = (x, y, r, a) => {
-      const gr = g2.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, `rgba(0,0,0,${a})`); gr.addColorStop(0.6, `rgba(0,0,0,${a * 0.55})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g2.fillStyle = gr; g2.beginPath(); g2.arc(x, y, r, 0, Math.PI * 2); g2.fill();
-    };
-    const step = cs * 0.1;
-    const segs = [];
-    for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) {
-      if (!isFloor(x, y)) continue;
-      if (isFloor(x + 1, y)) segs.push([cx(x), cy(y), cx(x + 1), cy(y)]);
-      if (isFloor(x, y + 1)) segs.push([cx(x), cy(y), cx(x), cy(y + 1)]);
-      // 갈림길·모퉁이는 많이 밟혀서 넓게 닳음
-      const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => isFloor(x + dx, y + dy)).length;
-      if (n >= 3 || n === 2 && !(isFloor(x + 1, y) && isFloor(x - 1, y)) && !(isFloor(x, y + 1) && isFloor(x, y - 1))) blot(cx(x), cy(y), cs * (0.28 + R2() * 0.08), 0.45);
-    }
-    for (const [x1, y1, x2, y2] of segs) {
-      const len = Math.hypot(x2 - x1, y2 - y1), nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
-      const ph = R2() * 6.28, fq = 1.5 + R2() * 2, amp = cs * (0.04 + R2() * 0.06);
-      const worn = 0.55 + R2() * 0.45; // 구간마다 닳은 정도가 다름
-      for (let d = 0; d <= len; d += step) {
-        if (R2() < 0.18) continue; // 군데군데 풀이 덮인 곳
-        const k = d / len, wob = Math.sin(ph + k * fq * Math.PI) * amp + (R2() - 0.5) * cs * 0.05;
-        const px = x1 + (x2 - x1) * k + nx * wob, py = y1 + (y2 - y1) * k + ny * wob;
-        blot(px, py, cs * (0.1 + R2() * 0.12), (0.25 + R2() * 0.3) * worn);
+  const faceCells = (f) => {
+    for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++)
+      if (isWall(x, y) && !isWall(x, y + 1)) f(ox + x * cs, oy + (y + 1) * cs - fh);
+  };
+  // 벽돌 쌓기: 줄마다 반 장씩 어긋나게
+  const bricks = (bw, bh, pal, gap) => {
+    ctx.fillStyle = gap; ctx.fillRect(ox, oy, mw, mh);
+    const g = Math.max(0.8, cs * 0.022);
+    for (let r = 0, by = oy; by < oy + mh; r++, by += bh) {
+      for (let bx = ox - (r % 2 ? bw / 2 : 0); bx < ox + mw; bx += bw) {
+        rr(bx + g, by + g, bw - g * 2, bh - g * 2, Math.min(bw, bh) * 0.18);
+        ctx.fillStyle = pal[Math.floor(R() * pal.length)]; ctx.fill();
       }
     }
-    // 흙 질감을 자국 모양대로만 남김
-    g2.globalCompositeOperation = 'source-in';
-    g2.fillStyle = dirtTile(); g2.fillRect(0, 0, W, H);
-    ctx.globalAlpha = 0.9; ctx.drawImage(mk, 0, 0, W, H); ctx.globalAlpha = 1;
-  }
-  ctx.restore();
-  const lw = cs * 0.84;
-  // 3) 울타리 둘레 그늘: 바닥에 짙고 흐리게 (오른쪽 아래가 조금 더)
+  };
+  // 4) 앞면 (청록 돌) + 밑동 그늘
   ctx.save();
-  linkPath(ctx, isWall); ctx.lineCap = 'square'; ctx.lineJoin = 'round';
-  ctx.filter = `blur(${Math.max(3, cs * 0.2)}px)`;
-  ctx.lineWidth = lw * 1.4; ctx.strokeStyle = 'rgba(4,8,2,.55)'; ctx.stroke();
-  ctx.translate(cs * 0.08, cs * 0.11); linkPath(ctx, isWall); ctx.lineWidth = lw * 1.05; ctx.strokeStyle = 'rgba(4,8,2,.5)'; ctx.stroke();
-  ctx.filter = 'none';
+  ctx.beginPath(); faceCells((x, y) => ctx.rect(x, y, cs, fh)); ctx.clip();
+  bricks(cs * 0.42, fh / 2, NAT.face, NAT.faceGap);
+  ctx.fillStyle = 'rgba(20,60,52,.35)';
+  faceCells((x, y) => ctx.fillRect(x, y + fh * 0.78, cs, fh * 0.22));
   ctx.restore();
-  // 4) 울타리 본체: 따로 그려서(무늬·명암을 울타리 안에만) 한 번에 얹음
-  const hc = document.createElement('canvas'); hc.width = Math.round(W * DPR); hc.height = Math.round(H * DPR);
-  const g = hc.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
-  linkPath(g, isWall); g.lineCap = 'square'; g.lineJoin = 'round'; g.lineWidth = lw;
-  g.strokeStyle = leafTile('hedge', HEDGE_PAL, 140, 3200, Math.max(1.6, Math.min(3, cs * 0.06))); g.stroke();
-  // 울타리 가장자리를 들쭉날쭉하게: 길 쪽 면을 따라 잎이 삐져나오게 찍음 (곧은 선 대신 덤불 가장자리)
-  {
-    const RF = rand(maze.cols * 977 + maze.rows * 31);
-    const half = lw / 2, leaf = Math.max(1.4, Math.min(3, cs * 0.055));
-    for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) {
-      if (!isWall(x, y)) continue;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        if (isWall(x + dx, y + dy)) continue; // 울타리끼리 붙은 면은 건너뜀
-        // 이 면을 따라: 가로(t)는 칸 너비 전체, 바깥쪽(o)은 면에서 조금 안팎으로
-        const n = Math.round(cs / leaf * 2.2);
-        for (let i = 0; i < n; i++) {
-          const t = (RF() - 0.5) * cs * (isWall(x - dy, y - dx) || isWall(x + dy, y + dx) ? 1 : 0.86);
-          const o = half - leaf * 0.6 + RF() * leaf * 2.4 * (RF() < 0.75 ? 1 : 1.8);
-          const px = cx(x) + dx * o + dy * t, py = cy(y) + dy * o + dx * t;
-          g.fillStyle = HEDGE_PAL[1 + Math.floor(RF() * 4)]; g.globalAlpha = 0.7 + RF() * 0.3;
-          g.beginPath(); g.ellipse(px, py, leaf * (0.7 + RF() * 0.7), leaf * (0.35 + RF() * 0.3), RF() * Math.PI, 0, Math.PI * 2); g.fill();
-        }
-      }
+  // 5) 윗면 (크림색 돌) + 위쪽 가장자리 빛 + 이끼
+  ctx.save(); topPath(); ctx.clip();
+  bricks(cs * 0.5, cs / 3, NAT.top, NAT.topGap);
+  ctx.fillStyle = 'rgba(255,250,230,.75)';
+  for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++)
+    if (isWall(x, y) && !isWall(x, y - 1)) ctx.fillRect(ox + x * cs, oy + y * cs, cs, Math.max(1.5, cs * 0.05));
+  for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) {
+    if (!isWall(x, y) || R() > 0.22) continue;
+    const px = ox + (x + 0.2 + R() * 0.6) * cs, py = oy + (y + 0.2 + R() * 0.5) * cs;
+    for (let k = 0; k < 4; k++) {
+      ctx.fillStyle = NAT.moss[Math.floor(R() * NAT.moss.length)];
+      ctx.beginPath(); ctx.ellipse(px + (R() - 0.5) * cs * 0.3, py + (R() - 0.5) * cs * 0.15, cs * (0.07 + R() * 0.07), cs * (0.05 + R() * 0.04), 0, 0, Math.PI * 2); ctx.fill();
     }
-    g.globalAlpha = 1;
-  }
-  g.globalCompositeOperation = 'source-atop';
-  // 명암: 오른쪽 아래 가장자리는 어둡게, 왼쪽 위 가장자리는 밝게 (빛은 왼쪽 위)
-  g.filter = `blur(${Math.max(1, cs * 0.05)}px)`;
-  g.save(); g.translate(cs * 0.09, cs * 0.12); linkPath(g, isWall); g.lineWidth = lw; g.strokeStyle = 'rgba(2,6,1,.5)'; g.stroke(); g.restore();
-  g.save(); g.translate(-cs * 0.07, -cs * 0.09); linkPath(g, isWall); g.lineWidth = lw * 0.7; g.strokeStyle = 'rgba(160,205,100,.2)'; g.stroke(); g.restore();
-  g.filter = 'none';
-  ctx.drawImage(hc, 0, 0, W, H);
-  // 5) 등불: 미로 안쪽 울타리 끝(이웃 울타리가 하나뿐인 칸)마다 작은 등 + 따뜻한 빛 웅덩이
-  ctx.save();
-  for (let y = 1; y < maze.rows - 1; y++) for (let x = 1; x < maze.cols - 1; x++) {
-    if (!isWall(x, y)) continue;
-    const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => isWall(x + dx, y + dy));
-    if (nb.length !== 1) continue;
-    const [dx, dy] = nb[0];
-    const lx = cx(x) - dx * cs * 0.47, ly = cy(y) - dy * cs * 0.47; // 울타리 끝머리 바로 앞
-    ctx.globalCompositeOperation = 'lighter';
-    const pool = ctx.createRadialGradient(lx, ly, 0, lx, ly, cs * 1.5);
-    pool.addColorStop(0, 'rgba(255,196,100,.55)'); pool.addColorStop(0.25, 'rgba(245,165,70,.24)'); pool.addColorStop(1, 'rgba(240,150,50,0)');
-    ctx.fillStyle = pool; ctx.beginPath(); ctx.arc(lx, ly, cs * 1.5, 0, Math.PI * 2); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-    // 위에서 본 작은 등: 그림자 → 쇠 테두리 → 호박색 유리(가운데가 하얗게 밝음) → 유리 위 가는 십자 쇠살 → 빛 번짐 → 반짝임
-    const r = Math.max(1.8, cs * 0.075);
-    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.arc(lx + r * 0.45, ly + r * 0.55, r * 1.25, 0, Math.PI * 2); ctx.fill();
-    const rim = ctx.createRadialGradient(lx - r * 0.4, ly - r * 0.4, 0, lx, ly, r * 1.25);
-    rim.addColorStop(0, '#7A5A2E'); rim.addColorStop(1, '#2A1B0B');
-    ctx.fillStyle = rim; ctx.beginPath(); ctx.arc(lx, ly, r * 1.2, 0, Math.PI * 2); ctx.fill();
-    const fg = ctx.createRadialGradient(lx - r * 0.2, ly - r * 0.2, 0, lx, ly, r * 0.9);
-    fg.addColorStop(0, '#FFFBE6'); fg.addColorStop(0.3, '#FFD978'); fg.addColorStop(0.7, '#F59A2E'); fg.addColorStop(1, '#B8531A');
-    ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(lx, ly, r * 0.85, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(70,40,14,.45)'; ctx.lineWidth = Math.max(0.5, r * 0.09); ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(lx - r * 0.85, ly); ctx.lineTo(lx + r * 0.85, ly); ctx.moveTo(lx, ly - r * 0.85); ctx.lineTo(lx, ly + r * 0.85); ctx.stroke();
-    ctx.globalCompositeOperation = 'lighter'; // 유리 가장자리의 은은한 빛 번짐
-    const bloom = ctx.createRadialGradient(lx, ly, r * 0.6, lx, ly, r * 2.4);
-    bloom.addColorStop(0, 'rgba(255,200,110,.35)'); bloom.addColorStop(1, 'rgba(255,180,80,0)');
-    ctx.fillStyle = bloom; ctx.beginPath(); ctx.arc(lx, ly, r * 2.4, 0, Math.PI * 2); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = 'rgba(255,255,240,.85)'; ctx.beginPath(); ctx.arc(lx - r * 0.45, ly - r * 0.45, Math.max(0.6, r * 0.16), 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
-  // 6) 조명: 가운데는 은은하게 밝고 가장자리로 갈수록 어둡게
-  const v = ctx.createRadialGradient(ox + mw / 2, oy + mh / 2, Math.min(mw, mh) * 0.1, ox + mw / 2, oy + mh / 2, Math.max(mw, mh) * 0.78);
-  v.addColorStop(0, 'rgba(255,235,170,.1)'); v.addColorStop(0.6, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.42)');
-  ctx.fillStyle = v; ctx.fillRect(ox - m, oy - m, mw + m * 2, mh + m * 2);
 }
 
-// 비상구 표지판: 받은 그림(themes/exit-sign.png, 'EXIT' 글자 부분은 잘라냄)을 그대로 씀.
-// 그림 왼쪽 절반 = 문과 뛰는 사람, 오른쪽 절반 = 화살표. (dx, dy) = 들어가는 방향:
-// 왼쪽이면 그림 전체를 좌우로 뒤집고, 위·아래면 사람은 그대로 두고 화살표 절반만 돌려서 그림
+// 출구 표지판: 출구 칸 안에 들어가는 정사각형 초록 판 (받은 비상구 그림 themes/exit-sign.png의 문·뛰는 사람 절반 + '출구')
+// 왼쪽으로 들어가는 자리면 사람이 왼쪽을 보게 뒤집음
 const exitImg = new Image();
 exitImg.onload = () => { mazeCache = null; };
 exitImg.src = 'themes/exit-sign.png';
-const EXIT_RATIO = 710 / 448;
-function exitSign(x, y, w, h, dx, dy) {
-  if (!exitImg.complete || !exitImg.naturalWidth) return; // 그림을 받기 전엔 초록 판만 보임
-  const iw = exitImg.naturalWidth, ih = exitImg.naturalHeight, half = iw / 2;
-  ctx.save();
-  if (dx < 0) { ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.translate(-x, -y); }
-  if (!dy) { ctx.drawImage(exitImg, x, y, w, h); ctx.restore(); return; }
-  // 위·아래: 문 절반은 그대로, 화살표 절반은 판 높이에 맞춰 돌림
-  ctx.drawImage(exitImg, 0, 0, half, ih, x, y, w / 2, h);
-  const aw = w / 2, cx = x + w * 0.75, cy = y + h / 2;
-  ctx.fillStyle = '#1F9849'; ctx.fillRect(x + aw, y, aw, h); // 화살표 자리 바탕 (그림의 초록)
-  ctx.save(); ctx.beginPath(); ctx.rect(x + aw, y, aw, h); ctx.clip();
-  ctx.translate(cx, cy); ctx.rotate(dy > 0 ? Math.PI / 2 : -Math.PI / 2);
-  const k = Math.min(h / aw, 1) * 0.95; // 돌리면 가로·세로가 바뀌므로 판 안에 들어가게 줄임
-  ctx.drawImage(exitImg, half, 0, half, ih, -aw * k / 2, -h * k / 2, aw * k, h * k);
-  ctx.restore();
-  ctx.restore();
-}
-// 출구 표지판: 왼쪽에 '출구' 글자 + 받은 비상구 그림(문·사람·화살표). 칸보다 크게 그려 벽 위에 걸린 간판처럼 보임.
-// 왼쪽으로 들어가는 자리면 그림을 뒤집고 글자는 오른쪽으로
+let exitSprite = null;
 function drawExitSign(t, cs, ox, oy) {
   const EXIT_GREEN = '#1F9849'; // 비상구 그림의 초록과 같게
   const glow = 0.5 + 0.5 * Math.sin(t / 300);
   const open = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => !isWall(maze.exit.x - dx, maze.exit.y - dy)) || [1, 0];
-  const sh = cs * 0.56, tw = sh * 1.08, iw = sh * EXIT_RATIO, sw = tw + iw;
-  const cxm = ox + (maze.exit.x + 0.5) * cs, cym = oy + (maze.exit.y + 0.5) * cs;
-  const gx = cxm - sw / 2, gy = cym - sh / 2;
+  const s = cs * 0.84, r = s * 0.12, cx = ox + (maze.exit.x + 0.5) * cs, cy = oy + (maze.exit.y + 0.5) * cs;
+  const loaded = exitImg.complete && exitImg.naturalWidth > 0;
+  const key = `${cs}|${DPR}|${themeName}|${open[0] < 0}|${loaded}`;
+  if (!exitSprite || exitSprite.key !== key) {
+    const size = cs * 2.2; // 빛 번짐까지 들어가게 넉넉히
+    const paint = (lw) => {
+      const x = -s / 2, y = -s / 2;
+      rr(x, y, s, s, r); ctx.fillStyle = EXIT_GREEN; ctx.fill();
+      ctx.lineWidth = lw; ctx.strokeStyle = C.print ? C.ink : '#FFFFFF'; ctx.stroke();
+      // 그림: 문·사람 절반만 (가로 355 : 세로 448)
+      if (loaded) {
+        const iw = exitImg.naturalWidth, ih = exitImg.naturalHeight, half = iw * 0.5;
+        const h = s * 0.56, w = h * half / ih, top = y + s * 0.09;
+        ctx.save();
+        ctx.beginPath(); ctx.roundRect(-w / 2, top, w, h, s * 0.04); ctx.clip();
+        if (open[0] < 0) ctx.scale(-1, 1);
+        ctx.drawImage(exitImg, 0, 0, half, ih, -w / 2, top, w, h);
+        ctx.restore();
+      }
+      ctx.font = `900 ${s * 0.25}px ${ARROW_FONT}`; ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('출구', 0, y + s * 0.81);
+    };
+    const sign = sprite(size, () => paint(Math.max(1.5, cs * 0.04)));
+    // 빛 번짐만 따로: 판을 멀리 옆에 그리고 그림자만 제자리로 옮겨 옴 (그림자 거리·번짐은 기기 픽셀 단위)
+    const halo = sprite(size, () => {
+      const off = size * 2;
+      ctx.shadowColor = EXIT_GREEN; ctx.shadowBlur = cs * 0.5 * DPR; ctx.shadowOffsetX = off * DPR;
+      rr(-s / 2 - off, -s / 2, s, s, r); ctx.fillStyle = EXIT_GREEN; ctx.fill();
+    });
+    exitSprite = { key, sign, halo, size, paint };
+  }
+  const { size } = exitSprite;
+  if (C.print) {
+    // 크림(인쇄): 빛 대신 먹색 테두리가 숨 쉬듯 굵어졌다 얇아짐 → 가벼우니 그때그때 그림
+    ctx.save(); ctx.translate(cx, cy); exitSprite.paint(Math.max(1.5, cs * (0.04 + glow * 0.03))); ctx.restore();
+    return;
+  }
   ctx.save();
-  // 판 그림자 + 테두리 (크림: 먹색 테두리가 숨 쉬듯 / 나머지: 초록빛 번짐)
-  ctx.save();
-  ctx.shadowColor = C.print ? 'rgba(0,0,0,0)' : EXIT_GREEN; ctx.shadowBlur = C.print ? 0 : cs * (0.3 + glow * 0.4);
-  rr(gx, gy, sw, sh, cs * 0.04); ctx.fillStyle = EXIT_GREEN; ctx.fill();
-  ctx.restore();
-  rr(gx, gy, sw, sh, cs * 0.04);
-  ctx.lineWidth = Math.max(1.5, cs * (C.print ? 0.04 + glow * 0.03 : 0.035)); ctx.strokeStyle = C.print ? C.ink : '#FFFFFF'; ctx.stroke();
-  const left = open[0] < 0; // 화살표가 왼쪽이면 글자를 오른쪽에
-  const tx = left ? gx + iw : gx, ix = left ? gx : gx + tw;
-  exitSign(ix, gy, iw, sh, open[0], open[1]);
-  // '출구' 글자: 굵은 고딕, 하얀색
-  ctx.font = `900 ${sh * 0.46}px ${ARROW_FONT}`; ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('출구', tx + tw / 2, gy + sh * 0.53);
+  ctx.globalAlpha = 0.45 + glow * 0.55;
+  ctx.drawImage(exitSprite.halo, cx - size / 2, cy - size / 2, size, size);
+  ctx.globalAlpha = 1;
+  ctx.drawImage(exitSprite.sign, cx - size / 2, cy - size / 2, size, size);
   ctx.restore();
 }
 function drawMaze(t) {
@@ -1797,7 +1742,10 @@ function drawMaze(t) {
     // 바닥·벽·빛나는 테두리(자연: 산울타리)는 미로가 바뀔 때만 다시 그림 (빛 번짐이 무거워서)
     const key = `${themeName}|${maze.grid.join('')}|${cs}|${ox}|${oy}|${W}x${H}|${DPR}`;
     if (!mazeCache || mazeCache.key !== key) mazeCache = { key, cv: offscreen(() => (C.nature ? natureMazeLayer : neonMazeLayer)(cs, ox, oy, mw, mh)) };
-    ctx.drawImage(mazeCache.cv, 0, 0, W, H);
+    // 화면 전체 크기 그림이지만 미로 둘레(바깥 테두리·그림자 여유 포함)만 잘라 붙임
+    const e = cs * 1.6, sx = Math.max(0, ox - e), sy = Math.max(0, oy - e);
+    const sw = Math.min(W - sx, mw + e * 2), sh = Math.min(H - sy, mh + e * 2);
+    ctx.drawImage(mazeCache.cv, sx * DPR, sy * DPR, sw * DPR, sh * DPR, sx, sy, sw, sh);
     ctx.save();
   } else {
   // 바닥
@@ -2189,6 +2137,40 @@ function star3D(cx, cy, cs, a, bob = 0) {
   ctx.drawImage(fr[idx], cx - size / 2, cy - size / 2, size, size);
 }
 
+// 아이템 테두리 빛: 아이콘 모양을 따라 아이템 색 빛이 숨 쉬듯 은은하게 번짐 + 얇은 테두리
+// (받침·바닥 효과 없이 아이템 자체만 → 흔들려도 같이 움직임, 밝은 판에서도 또렷)
+// 빛 번짐은 매 프레임 계산하면 무거워서, 종류·칸 크기마다 한 번만 그려 두고 투명도·크기만 바꿈
+const itemGlowCache = {};
+function itemGlowSprites(type, cs) {
+  const key = `${type}|${cs}|${DPR}|${themeName}`;
+  if (itemGlowCache[key]) return itemGlowCache[key];
+  const I = ITEM[type], rgb = rgbOf(I.color), fs = cs * 0.62, size = cs * 2;
+  const off = size * 2;
+  const glow = sprite(size, () => {
+    // 아이콘은 멀리 옆에 그리고 빛(그림자)만 제자리로 → 빛만 남음. 두 번 겹쳐 진하게
+    ctx.shadowColor = `rgb(${rgb})`; ctx.shadowBlur = cs * 0.3 * DPR; ctx.shadowOffsetX = off * DPR;
+    emoji(I.icon, -off, cs * 0.02, fs); emoji(I.icon, -off, cs * 0.02, fs);
+  });
+  const icon = sprite(size, () => {
+    // 바짝 붙은 테두리: 자연(풀밭)은 흰색, 크림·네온은 아이템 색
+    ctx.shadowColor = C.nature ? 'rgba(255,255,255,.95)' : `rgb(${rgb})`; ctx.shadowBlur = Math.max(2, cs * 0.05) * DPR;
+    emoji(I.icon, 0, cs * 0.02, fs);
+  });
+  return (itemGlowCache[key] = { glow, icon, size });
+}
+// (x, y) 아이템 가운데. sx = 빛 가로 비율(빙글 도는 별은 옆모습일 때 좁게). noIcon = 빛만 (별은 따로 그림)
+function drawItemGlow(t, type, cs, ph, x, y, sx = 1, noIcon = false) {
+  const sp = itemGlowSprites(type, cs), p = 0.5 + 0.5 * Math.sin(t / 420 + ph), h = sp.size / 2;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.save();
+  ctx.globalAlpha = 0.65 + 0.35 * p;
+  const k = 0.92 + 0.16 * p; ctx.scale(k * sx, k);
+  ctx.drawImage(sp.glow, -h, -h, sp.size, sp.size);
+  ctx.restore();
+  if (!noIcon) ctx.drawImage(sp.icon, -h, -h, sp.size, sp.size);
+  ctx.restore();
+}
 function drawItems(t, g) {
   const { cs, ox, oy } = g;
   for (const it of items) {
@@ -2199,11 +2181,13 @@ function drawItems(t, g) {
     const bob = it.type === 'boost' ? 0 : Math.sin(t / 260 + ph) * cs * 0.06;
     const sway = it.type === 'boost' ? Math.sin(t / 170 + ph) * cs * 0.07 : 0;
     const cx = ox + (it.x + 0.5) * cs + sway, cy = oy + (it.y + 0.5) * cs + bob;
-    if (it.type === 'star') { star3D(cx, cy, cs, t / 380 + ph, bob); continue; }
-    ctx.save();
-    ctx.translate(cx, cy);
-    emoji(I.icon, 0, cs * 0.02, cs * 0.62);
-    ctx.restore();
+    if (it.type === 'star') {
+      const a = t / 380 + ph;
+      drawItemGlow(t, 'star', cs, ph, cx, cy, 0.35 + 0.65 * Math.abs(Math.cos(a)), true);
+      star3D(cx, cy, cs, a, bob);
+      continue;
+    }
+    drawItemGlow(t, it.type, cs, ph, cx, cy);
   }
   // 먹은 자리에서 퍼지는 고리
   for (const r of itemRings) {
@@ -2303,26 +2287,50 @@ function ropeKnot(x, y, w) {
   g.addColorStop(0, '#FFC98F'); g.addColorStop(0.55, NET_COLOR); g.addColorStop(1, '#A9541C');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, w * 0.66, 0, Math.PI * 2); ctx.fill();
 }
+// 작은 그림을 한 번만 그려 두는 캔버스 (size×size, 가운데가 원점). 그리는 동안만 ctx를 바꿔 씀
+function sprite(size, draw) {
+  const c = document.createElement('canvas');
+  c.width = c.height = Math.max(1, Math.ceil(size * DPR));
+  const main = ctx;
+  ctx = c.getContext('2d'); ctx.setTransform(DPR, 0, 0, DPR, size * DPR / 2, size * DPR / 2);
+  try { draw(); } finally { ctx = main; }
+  return c;
+}
+// 밧줄 그물 칸: 격자(밧줄·매듭 수백 번 그리기)와 테두리는 칸 크기마다 한 번만 그려 두고, 매 프레임엔 그림만 붙임
+let netSprite = null;
+function netSprites(cs) {
+  const key = `${cs}|${DPR}`;
+  if (netSprite && netSprite.key === key) return netSprite;
+  const S = cs * 1.4, n = 4, step = S / n, w = Math.max(1.6, S * 0.045);
+  const meshSize = S + w * 4;
+  const mesh = sprite(meshSize, () => {
+    for (let i = -n; i <= n; i++) ropeLine(i * step - S / 2, -S / 2, i * step + S / 2, S / 2, w);
+    for (let i = -n; i <= n; i++) ropeLine(i * step + S / 2, -S / 2, i * step - S / 2, S / 2, w);
+    // 매듭: 두 방향 줄이 만나는 곳 (x - y = a, x + y = b 의 교점)
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      const kx = (i + j) * step / 2, ky = (j - i) * step / 2;
+      if (Math.abs(kx) > cs * 0.75 || Math.abs(ky) > cs * 0.75) continue;
+      ropeKnot(kx, ky, w);
+    }
+  });
+  const e = cs / 2 - Math.max(2, cs * 0.04), bw = Math.max(1.8, cs * 0.06), frameSize = cs * 1.3;
+  const frame = sprite(frameSize, () => {
+    ropeLine(-e, -e, e, -e, bw); ropeLine(e, -e, e, e, bw); ropeLine(e, e, -e, e, bw); ropeLine(-e, e, -e, -e, bw);
+    for (const [kx, ky] of [[-e, -e], [e, -e], [e, e], [-e, e]]) ropeKnot(kx, ky, bw * 1.1);
+  });
+  return (netSprite = { key, mesh, meshSize, frame, frameSize });
+}
 function natureNetCell(t, x, y, cs) {
+  const sp = netSprites(cs);
   ctx.save(); ctx.translate(x, y);
   ctx.fillStyle = NET_COLOR + '33'; ctx.fillRect(-cs / 2, -cs / 2, cs, cs);
-  // 격자: 원래 netMesh와 같은 배치(한 변 cs*1.4, 4칸)·같은 출렁임
+  // 격자: 칸 안에서만 보이게 자르고 살짝 출렁임
   ctx.save(); ctx.beginPath(); ctx.rect(-cs / 2, -cs / 2, cs, cs); ctx.clip();
   ctx.rotate(Math.sin(t / 500) * 0.04);
-  const S = cs * 1.4, n = 4, step = S / n, w = Math.max(1.6, S * 0.045);
-  for (let i = -n; i <= n; i++) ropeLine(i * step - S / 2, -S / 2, i * step + S / 2, S / 2, w);
-  for (let i = -n; i <= n; i++) ropeLine(i * step + S / 2, -S / 2, i * step - S / 2, S / 2, w);
-  // 매듭: 두 방향 줄이 만나는 곳 (x - y = a, x + y = b 의 교점)
-  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
-    const kx = (i + j) * step / 2, ky = (j - i) * step / 2;
-    if (Math.abs(kx) > cs * 0.75 || Math.abs(ky) > cs * 0.75) continue;
-    ropeKnot(kx, ky, w);
-  }
+  ctx.drawImage(sp.mesh, -sp.meshSize / 2, -sp.meshSize / 2, sp.meshSize, sp.meshSize);
   ctx.restore();
   // 테두리: 한 가닥 밧줄로 둘러 묶음 (네 모서리에 매듭)
-  const e = cs / 2 - Math.max(2, cs * 0.04), bw = Math.max(1.8, cs * 0.06);
-  ropeLine(-e, -e, e, -e, bw); ropeLine(e, -e, e, e, bw); ropeLine(e, e, -e, e, bw); ropeLine(-e, e, -e, -e, bw);
-  for (const [kx, ky] of [[-e, -e], [e, -e], [e, e], [-e, e]]) ropeKnot(kx, ky, bw * 1.1);
+  ctx.drawImage(sp.frame, -sp.frameSize / 2, -sp.frameSize / 2, sp.frameSize, sp.frameSize);
   ctx.restore();
 }
 function drawNetCell(t, g) {
@@ -2446,7 +2454,7 @@ function drawTeamEffects(t, g) {
   emoji(I.icon, cx, cy - cs * 0.75, cs * 0.6);
   // 미로 가운데 안내
   const size = Math.max(16, Math.min(L.u * 0.04, cs * 0.75));
-  const msg = fr ? `❄ 얼었다! ${left.toFixed(1)}초` : `🔀 방향이 반대로! ${left.toFixed(1)}초`;
+  const msg = fr ? `❄ 얼음  ${left.toFixed(1)}` : `🔀 반대로  ${left.toFixed(1)}`;
   ctx.font = `900 ${size}px ${FONT}`;
   const w = ctx.measureText(msg).width + size * 1.6, h = size * 1.8;
   const by = char.y >= maze.rows / 2 ? oy + h * 0.8 : oy + mh - h * 0.8; // 캐릭터 반대쪽
@@ -2832,7 +2840,7 @@ function drawToast(t) {
   const k = (t - itemToast.t0) / 2000;
   if (k >= 1) { itemToast = null; return; }
   const u = L.u, I = ITEM[itemToast.type];
-  const msg = `${I.name}!  ${I.desc}`;
+  const msg = I.label;
   const size = Math.max(u * 0.026, Math.min(u * 0.036, mazeGeom().cs * 0.62));
   ctx.font = `900 ${size}px ${FONT}`;
   const r = size * 0.62;
@@ -2861,7 +2869,7 @@ function panel(w, h) {
     rr(x, y, w, h, k); ctx.fillStyle = C.panel; ctx.fill();
     ctx.restore();
     rr(x, y, w, h, k); ctx.lineWidth = Math.max(3, L.u * 0.005); ctx.strokeStyle = C.cardLine; ctx.stroke();
-    rr(x + e, y + e, w - e * 2, h - e * 2, k * 0.7); ctx.lineWidth = Math.max(1, L.u * 0.0015); ctx.strokeStyle = 'rgba(42,66,25,.45)'; ctx.stroke();
+    rr(x + e, y + e, w - e * 2, h - e * 2, k * 0.7); ctx.lineWidth = Math.max(1, L.u * 0.0015); ctx.strokeStyle = 'rgba(47,107,94,.45)'; ctx.stroke();
     return { x, y, w, h };
   }
   if (C.neon) {
@@ -2928,9 +2936,11 @@ function drawLobby(t) {
     ctx.font = `800 ${u * 0.024}px ${FONT}`;
     const bw = ctx.measureText(label).width + u * 0.04, bh = u * 0.045;
     const bx = tx, by = b.y + h * 0.035;
+    modeBadgeBox = { x: bx, y: by, w: bw, h: bh }; // PC에서 클릭하면 일반전 ↔ 아이템전
     rr(bx, by, bw, bh, bh / 2); ctx.fillStyle = isItem ? '#FFC83D' : C.track; ctx.fill();
+    if (modeBadgeHover) { ctx.lineWidth = Math.max(2, u * 0.003); ctx.strokeStyle = C.ink; ctx.stroke(); }
     text(label, bx + bw / 2, by + bh / 2 + 1, u * 0.024, isItem ? '#2B2D42' : C.ink, 800);
-    text('← 폰에서 바꿀 수 있어요', bx + bw + u * 0.015, by + bh / 2 + 1, u * 0.016, C.muted, 600, 'left');
+    text('← 눌러서 바꾸기 (폰·M키도 가능)', bx + bw + u * 0.015, by + bh / 2 + 1, u * 0.016, C.muted, 600, 'left');
   }
   y += u * 0.06;
   if (vs && mode !== 'item') {
