@@ -7,7 +7,7 @@
 <title>미로 조작기</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;700&family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;700&family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
 <style>
   :root { --bg:#EFE6D2; --ink:#1E1B18; --muted:#5E564B; --c:#1E1B18; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; }
@@ -150,11 +150,11 @@
 
   /* ---------- 자연 테마: 숲속 산울타리 미로 — 짙은 숲 바탕 + 양피지 판 + 짙은 울타리 초록 테두리 + 꽃 빛깔 방향 ---------- */
   html[data-theme="nature"] { --bg:#13210E; --ink:#1F2A14; --muted:#4F5A3F; --linen:#F4EBD3; --hedge:#2A4219; }
-  html[data-theme="nature"] body { background:radial-gradient(ellipse at 50% 40%, #2D4A1F 0%, #13210E 70%); font-family:"Gowun Dodum","Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif; }
+  html[data-theme="nature"] body { background:radial-gradient(ellipse at 50% 40%, #2D4A1F 0%, #13210E 70%); font-family:"Gowun Batang","Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",serif; }
   html[data-theme="nature"] ::selection { background:#F0B02C; color:var(--ink); }
   html[data-theme="nature"] #choose { background:transparent; }
   html[data-theme="nature"] #choose h1, html[data-theme="nature"] #pad .guide, html[data-theme="nature"] #startBtn, html[data-theme="nature"] .pick {
-    font-family:"Jua","Gowun Dodum",sans-serif; font-weight:400; }
+    font-family:"Gowun Batang",serif; font-weight:700; }
   html[data-theme="nature"] #choose h1 { color:#F4EBD3; font-size:30px; text-shadow:0 2px 0 rgba(0,0,0,.4); }
   html[data-theme="nature"] #choose p, html[data-theme="nature"] .center { color:#D9CFB2; }
   html[data-theme="nature"] .p-up { --pc:#D9475E; --pi:#FFFFFF; } html[data-theme="nature"] .p-left { --pc:#8B5CC8; --pi:#FFFFFF; }
@@ -172,7 +172,7 @@
   html[data-theme="nature"] #pad .status { background:var(--linen); color:var(--ink); border:2px solid var(--hedge); }
   html[data-theme="nature"] #startBtn, html[data-theme="nature"] #motionBtn { background:var(--linen); color:var(--ink); border:3px solid var(--hedge); border-radius:999px; box-shadow:0 5px 0 rgba(28,40,14,.3); }
   html[data-theme="nature"] #startBtn:active { transform:translateY(3px); box-shadow:0 2px 0 rgba(28,40,14,.3); }
-  html[data-theme="nature"] #startBtn small { color:var(--muted); font-family:"Gowun Dodum",sans-serif; }
+  html[data-theme="nature"] #startBtn small { color:var(--muted); font-family:"Gowun Batang",serif; }
   html[data-theme="nature"] #modeSel { background:var(--linen); border:2px solid var(--hedge); }
   html[data-theme="nature"] #modeSel button { color:var(--ink); }
   html[data-theme="nature"] #modeSel button.sel, html[data-theme="nature"] #themeSel button.sel { background:var(--hedge); color:var(--linen); box-shadow:none; }
