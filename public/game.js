@@ -2002,7 +2002,12 @@ function drawMaze(t) {
     // 화면 전체 크기 그림이지만 미로 둘레(바깥 테두리·그림자 여유 포함)만 잘라 붙임
     if (C.neon) {
       // 칩 다리·배선: 게임 중엔 배경 회로처럼 옅게 (미로를 가리지 않게)
-      const chip = chipLayer(ox, oy, mw, mh, { pitch: cs * 0.5, pinW: cs * 0.16, pinL: cs * 0.28, ring: cs * 0.14, k: cs * 0.6, maxLen: vsOn() ? cs * 1.1 : L.u * 0.17, margin: cs * 1.0 });
+      // 대결: 팀마다 다른 모양(씨앗값) + 간소하게, 다른 팀 미로를 마주 보는 변은 비움 (변 순서: 위·아래·왼쪽·오른쪽)
+      const vs = vsOn(), mx = ox + mw / 2, my = oy + mh / 2;
+      const chip = chipLayer(ox, oy, mw, mh, vs
+        ? { pitch: cs * 0.6, pinW: cs * 0.16, pinL: cs * 0.24, ring: cs * 0.12, k: cs * 0.6, maxLen: cs * 1.1, margin: cs * 1.0, sparse: true, seed: 977 * (curTeam + 1),
+            sides: [my < H * 0.55, my > H * 0.45, mx < W * 0.55, mx > W * 0.45].map(Number).join('') }
+        : { pitch: cs * 0.5, pinW: cs * 0.16, pinL: cs * 0.28, ring: cs * 0.14, k: cs * 0.6, maxLen: L.u * 0.17, margin: cs * 1.0 });
       ctx.globalAlpha = 1 - CIRCUIT_FADE * bgFade; ctx.drawImage(chip, 0, 0, W, H);
       ctx.globalAlpha = 1;
     }
@@ -3053,26 +3058,27 @@ function neonBrackets(x, y, w, h, k) {
 // 판 위치·크기마다 한 번만 그려 두고 붙임 (빛 번짐이 무거워서)
 const chipCache = new Map();
 function chipLayer(x, y, w, h, o) {
-  const key = [x, y, w, h, o.pitch, o.maxLen, W, H, DPR].map(v => Math.round(v * 10)).join('|');
+  const key = [x, y, w, h, o.pitch, o.maxLen, W, H, DPR, o.seed || 0, o.sparse ? 1 : 0].map(v => Math.round(v * 10)).join('|') + (o.sides || '');
   if (chipCache.has(key)) return chipCache.get(key);
   if (chipCache.size > 12) chipCache.clear();
   const cv = offscreen(() => {
-    const R = rand(Math.round(w * 7 + h * 13) + 101), u = L.u;
+    const R = rand(Math.round(w * 7 + h * 13) + 101 + (o.seed || 0)), u = L.u;
     const pw = o.pinW, pl = o.pinL, lw = Math.max(1, u * 0.0014);
     const sides = [ // [시작점, 따라가는 방향, 바깥 방향, 길이]
       [[x, y], [1, 0], [0, -1], w], [[x, y + h], [1, 0], [0, 1], w],
       [[x, y], [0, 1], [-1, 0], h], [[x + w, y], [0, 1], [1, 0], h],
     ];
     const pins = [], lines = [], ends = [], parts = [];
-    for (const [[px, py], a, n, len] of sides) {
+    for (const [si, [[px, py], a, n, len]] of sides.entries()) {
+      if (o.sides && o.sides[si] !== '1') continue; // 이 변은 비움 (대결: 다른 팀 미로를 마주 보는 쪽)
       const usable = len - o.margin * 2, cnt = Math.max(1, Math.floor(usable / o.pitch) + 1), step = cnt > 1 ? usable / (cnt - 1) : 0;
       const rg = o.ring || 0, P = (along, out) => [px + a[0] * along + n[0] * (out + rg), py + a[1] * along + n[1] * (out + rg)];
       const T = i => o.margin + i * step;
       // 다리를 불규칙한 묶음(2~5가닥)과 빈자리(1~3칸)로 나눔 → 일정하게 늘어선 다리가 아니라 군데군데 모인 배선
       const runs = [];
       for (let i = Math.floor(R() * 2); i < cnt;) {
-        const m = Math.min(cnt - i, 2 + Math.floor(R() * 4));
-        runs.push([i, i + m - 1]); i += m + 1 + Math.floor(R() * 3);
+        const m = Math.min(cnt - i, 2 + Math.floor(R() * (o.sparse ? 2 : 4)));
+        runs.push([i, i + m - 1]); i += m + 1 + Math.floor(R() * 3) + (o.sparse ? 2 : 0); // 간소: 묶음은 작고 사이는 넓게
       }
       const used = new Set();
       runs.forEach(([i0, i1], ri) => {
@@ -3093,7 +3099,7 @@ function chipLayer(x, y, w, h, o) {
         }
       });
       // 다리: 배선이 있는 곳은 모두, 빈자리는 띄엄띄엄
-      for (let i = 0; i < cnt; i++) if (used.has(i) || R() < 0.35) { const t = T(i); pins.push([P(t - pw / 2, 0), P(t + pw / 2, pl)]); }
+      for (let i = 0; i < cnt; i++) if (used.has(i) || R() < (o.sparse ? 0.1 : 0.35)) { const t = T(i); pins.push([P(t - pw / 2, 0), P(t + pw / 2, pl)]); }
     }
     ctx.save();
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
