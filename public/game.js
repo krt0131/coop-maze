@@ -249,7 +249,11 @@ function fmt(ms) {
   const s = ms / 1000, m = Math.floor(s / 60), r = s - m * 60;
   return `${String(m).padStart(2, '0')}:${r.toFixed(2).padStart(5, '0')}`;
 }
+// 미리보기 전용(서버 없이 정적 호스팅, 예: vercel.app 또는 주소 끝 ?demo): 서버와 주고받지 않고 화면만 확인
+// 폰 연결은 안 되지만 설정(⚙)의 "봇만으로 진행하기"로 게임 화면을 볼 수 있음
+const STATIC_DEMO = /.vercel.app$/.test(location.hostname) || new URLSearchParams(location.search).has('demo');
 function post(path, body) {
+  if (STATIC_DEMO) return Promise.resolve({});
   return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
     .then(r => r.json()).catch(() => ({}));
 }
@@ -295,8 +299,8 @@ const sfx = {
   wrong: () => tone(220, 0.1, 'sawtooth', 0.05),
   join: () => { tone(523, 0.08); tone(784, 0.12, 'sine', 0.18, 0.08); },
   beep: hi => tone(hi ? 880 : 440, hi ? 0.25 : 0.12, 'sine', 0.2),
-  // 스테이지 클리어: 노래자랑 합격 실로폰처럼 "딩 · 동 · 댕~" (도 · 미 · 솔, 마지막 음은 길게 울림)
-  clear: () => [[1047, 0, 0.5], [1319, 0.26, 0.5], [1568, 0.52, 1.1]].forEach(([f, w, d]) => xylo(f, w, d)),
+  // 스테이지 클리어: 전국노래자랑 합격 실로폰 "딩동댕동댕~" (영상에서 잰 음정: 미4 · 라4 · 도#5 · 미5 · 라5, 약 0.48초 간격, 마지막 음은 길게)
+  clear: () => [329.63, 440, 554.37, 659.26, 880].forEach((f, i) => xylo(f, i * 0.3, i === 4 ? 1.4 : 0.5)),
   star: () => [880, 1175, 1568].forEach((f, i) => tone(f, 0.12, 'triangle', 0.2, i * 0.06)),
   freeze: () => { tone(1320, 0.3, 'sine', 0.15); tone(990, 0.4, 'sine', 0.12, 0.08); },
   boost: () => [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.07, 'square', 0.06, i * 0.05)),
@@ -971,6 +975,7 @@ function setTheme(name) {
   post('/theme', { theme: themeName });
 }
 function connect() {
+  if (STATIC_DEMO) { connected = true; loadInfo(); return; }
   const es = new EventSource('/events');
   es.onopen = () => {
     connected = true; post('/phase', { phase: state }); loadInfo(); // 서버를 다시 켜면 터널 주소가 바뀌므로 QR도 새로
@@ -2644,7 +2649,8 @@ function drawNetBanner(t) {
   const size = Math.max(u * 0.028, Math.min(u * 0.04, g.cs * 0.7));
   const w = Math.min(W * 0.9, size * 14, vsOn() ? g.mw : Infinity), h = size * 3.7;
   const top = char.y >= maze.rows / 2;
-  const cy = top ? g.oy + h / 2 + g.cs * 0.3 : g.oy + mh - h / 2 - g.cs * 0.3;
+  // 바깥 벽 줄(아이템 범례가 적히는 줄)은 비워 두고 그 안쪽에 띄움 → 범례 글자가 안내판 위로 겹쳐 보이지 않게
+  const cy = top ? g.oy + g.cs + h / 2 + g.cs * 0.15 : g.oy + mh - g.cs - h / 2 - g.cs * 0.15;
   const drop = easeOut(clamp((t - n.t0) / 260, 0, 1));
   const hit = n.shakeT ? Math.max(0, 1 - (t - n.shakeT) / 200) : 0;
   ctx.save();
