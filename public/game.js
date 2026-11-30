@@ -145,6 +145,16 @@ if (document.fonts) {
 
 // ---------------- 상태 ----------------
 const cv = document.getElementById('c');
+// 캔버스 흐림(ctx.filter)을 지원하는지: 안 되는 브라우저(일부 Safari)는 그림자 번짐으로 비슷하게
+const CANVAS_BLUR = (() => { try { const g = document.createElement('canvas').getContext('2d'); g.filter = 'blur(2px)'; return g.filter === 'blur(2px)'; } catch (e) { return false; } })();
+function blurOn(g, px, color) {
+  if (CANVAS_BLUR) { g.filter = `blur(${px}px)`; return; }
+  g.shadowColor = color || 'rgba(0,0,0,.5)'; g.shadowBlur = px * 2; g.shadowOffsetX = g.shadowOffsetY = 0;
+}
+function blurOff(g) {
+  if (CANVAS_BLUR) { g.filter = 'none'; return; }
+  g.shadowColor = 'rgba(0,0,0,0)'; g.shadowBlur = 0;
+}
 let ctx = cv.getContext('2d'); // 네온 미로·배경을 미리 그려둘 때 잠깐 다른 캔버스로 바꿔 씀
 let W = 0, H = 0, DPR = 1;
 
@@ -1089,8 +1099,11 @@ addEventListener('keydown', e => {
 const settingsEl = document.getElementById('settings');
 function toggleSettings() { settingsEl.classList.toggle('open'); }
 function toggleFull() {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen().catch(() => {});
+  const d = document, el = d.documentElement;
+  try {
+    if (d.fullscreenElement || d.webkitFullscreenElement) { const p = (d.exitFullscreen || d.webkitExitFullscreen).call(d); if (p && p.catch) p.catch(() => {}); }
+    else { const f = el.requestFullscreen || el.webkitRequestFullscreen; if (f) { const p = f.call(el); if (p && p.catch) p.catch(() => {}); } }
+  } catch (e) {}
 }
 document.getElementById('gear').onclick = toggleSettings;
 document.getElementById('themeSel').value = themeName;
@@ -1176,10 +1189,14 @@ const ipSel = document.getElementById('ipSel');
 function makeQR(url) {
   padURL = url;
   try {
-    const q = qrcode(0, 'M');
+    // 'H'(30% 복원): 가운데에 캐릭터를 얹어도 인식되게
+    const q = qrcode(0, 'H');
     q.addData(url); q.make();
     const n = q.getModuleCount();
-    qrMods = { n, dark: (r, c) => q.isDark(r, c) };
+    // 가운데 캐릭터 자리(정사각, 홀짝 맞춰 정확히 가운데) — 전체 면적의 약 7%만 가림
+    const cz = Math.max(5, Math.round(n * 0.27) | 1), c0 = (n - cz) / 2;
+    const inLogo = (r, c) => r >= c0 && r < c0 + cz && c >= c0 && c < c0 + cz;
+    qrMods = { n, dark: (r, c) => q.isDark(r, c), inLogo, logo: { c0, cz } };
   } catch (e) { qrMods = null; }
   drawSettingsQR();
 }
@@ -1192,7 +1209,9 @@ function drawSettingsQR() {
   if (qrMods) {
     const n = qrMods.n, q = 2, m = S / (n + q * 2);
     g.fillStyle = '#0A0F1E';
-    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qrMods.dark(r, k)) g.fillRect((k + q) * m, (r + q) * m, Math.ceil(m), Math.ceil(m));
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (!qrMods.inLogo(r, k) && qrMods.dark(r, k)) g.fillRect((k + q) * m, (r + q) * m, Math.ceil(m), Math.ceil(m));
+    const { c0, cz } = qrMods.logo;
+    qrChar(g, (c0 + cz / 2 + q) * m, (c0 + cz / 2 + q) * m, cz * m * 0.5, '#FFFFFF');
   }
   document.getElementById('setQRUrl').textContent = padURL.replace(/^https?:\/\//, '');
 }
@@ -1620,9 +1639,9 @@ function dirtTile() {
 // 나무 꼭대기 하나: 잎 질감 원 + 둥근 명암(왼쪽 위 밝고 오른쪽 아래 어둡게) + 바닥 그림자
 function canopy(x, y, r, pat, shade = 1) {
   ctx.save();
-  ctx.filter = `blur(${Math.max(2, r * 0.18)}px)`;
+  blurOn(ctx, Math.max(2, r * 0.18), 'rgba(0,0,0,.6)');
   ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); ctx.ellipse(x + r * 0.22, y + r * 0.28, r * 1.02, r * 0.96, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.filter = 'none';
+  blurOff(ctx);
   ctx.fillStyle = pat; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.05);
   g.addColorStop(0, `rgba(150,190,90,${0.16 * shade})`); g.addColorStop(0.55, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${0.55 * shade})`);
@@ -1669,9 +1688,9 @@ function natureMazeLayer(cs, ox, oy, mw, mh) {
   };
   // 1) 풀밭 (숲과의 경계는 흐리게 번짐)
   ctx.save();
-  ctx.filter = `blur(${Math.max(3, cs * 0.3)}px)`;
+  blurOn(ctx, Math.max(3, cs * 0.3), '#2E3A18');
   rr(ox - m, oy - m, mw + m * 2, mh + m * 2, cs * 0.35); ctx.fillStyle = '#2E3A18'; ctx.fill();
-  ctx.filter = 'none';
+  blurOff(ctx);
   rr(ox - m * 0.75, oy - m * 0.75, mw + m * 1.5, mh + m * 1.5, cs * 0.25); ctx.fillStyle = grassTile(); ctx.fill();
   ctx.clip();
   // 2) 밟혀 난 흙길: 선 하나로 긋지 않고, 길 가운데를 따라 흐릿한 흙 자국을 불규칙하게 찍음
@@ -1716,10 +1735,10 @@ function natureMazeLayer(cs, ox, oy, mw, mh) {
   // 3) 울타리 둘레 그늘: 바닥에 짙고 흐리게 (오른쪽 아래가 조금 더)
   ctx.save();
   linkPath(ctx, isWall); ctx.lineCap = 'square'; ctx.lineJoin = 'round';
-  ctx.filter = `blur(${Math.max(3, cs * 0.2)}px)`;
+  blurOn(ctx, Math.max(3, cs * 0.2), 'rgba(4,8,2,.72)');
   ctx.lineWidth = lw * 1.4; ctx.strokeStyle = 'rgba(4,8,2,.72)'; ctx.stroke();
   ctx.translate(cs * 0.08, cs * 0.11); linkPath(ctx, isWall); ctx.lineWidth = lw * 1.05; ctx.strokeStyle = 'rgba(4,8,2,.62)'; ctx.stroke();
-  ctx.filter = 'none';
+  blurOff(ctx);
   ctx.restore();
   // 4) 울타리 본체: 따로 그려서(무늬·명암을 울타리 안에만) 한 번에 얹음
   const hc = document.createElement('canvas'); hc.width = Math.round(W * DPR); hc.height = Math.round(H * DPR);
@@ -1749,10 +1768,10 @@ function natureMazeLayer(cs, ox, oy, mw, mh) {
   }
   g.globalCompositeOperation = 'source-atop';
   // 명암: 오른쪽 아래 가장자리는 어둡게, 왼쪽 위 가장자리는 밝게 (빛은 왼쪽 위)
-  g.filter = `blur(${Math.max(1, cs * 0.05)}px)`;
+  blurOn(g, Math.max(1, cs * 0.05), 'rgba(2,6,1,.5)');
   g.save(); g.translate(cs * 0.09, cs * 0.12); linkPath(g, isWall); g.lineWidth = lw; g.strokeStyle = 'rgba(2,6,1,.5)'; g.stroke(); g.restore();
   g.save(); g.translate(-cs * 0.07, -cs * 0.09); linkPath(g, isWall); g.lineWidth = lw * 0.7; g.strokeStyle = 'rgba(160,205,100,.2)'; g.stroke(); g.restore();
-  g.filter = 'none';
+  blurOff(g);
   ctx.drawImage(hc, 0, 0, W, H);
   // 5) 등불: 미로 안쪽 울타리 끝(이웃 울타리가 하나뿐인 칸)마다 작은 등 + 따뜻한 빛 웅덩이
   ctx.save();
@@ -2197,7 +2216,7 @@ function drawIce(t, cs, ox, oy) {
     rr(px + ins, py + ins * 1.05, sz - ins * 1.9, sz - ins * 2, r * 0.6);
     const face = ctx.createLinearGradient(px + ins, py + ins, px + sz - ins, py + sz - ins);
     face.addColorStop(0, '#DDF0F9'); face.addColorStop(0.6, '#C9E6F4'); face.addColorStop(1, '#EAF6FB');
-    ctx.save(); ctx.filter = `blur(${Math.max(1, cs * 0.04)}px)`; ctx.fillStyle = face; ctx.fill(); ctx.restore(); // 가장자리를 흐리게 → 테두리 없이 비치는 면
+    ctx.save(); if (CANVAS_BLUR) ctx.filter = `blur(${Math.max(1, cs * 0.04)}px)`; ctx.fillStyle = face; ctx.fill(); ctx.restore(); // 가장자리를 흐리게 → 테두리 없이 비치는 면
     // 안쪽 면의 옅은 얼룩 (얼음 속 결)
     for (let i = 0; i < 3; i++) {
       const cx = px + sz * (0.3 + R() * 0.4), cy = py + sz * (0.3 + R() * 0.4), rr2 = sz * (0.12 + R() * 0.12);
@@ -3420,7 +3439,7 @@ function qrDots(ox, oy, m, ink, o = {}) {
   const n = qrMods.n, finder = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
   const dot = (x, y) => { if (o.rMod) { rr(x, y, m + 0.4, m + 0.4, m * o.rMod); ctx.fill(); } else ctx.fillRect(x, y, Math.ceil(m), Math.ceil(m)); };
   ctx.fillStyle = ink;
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!finder(r, c) && qrMods.dark(r, c)) dot(ox + c * m, oy + r * m);
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!finder(r, c) && !qrMods.inLogo(r, c) && qrMods.dark(r, c)) dot(ox + c * m, oy + r * m);
   for (const [r, c] of [[0, 0], [0, n - 7], [n - 7, 0]]) {
     const fx = ox + c * m, fy = oy + r * m;
     ctx.fillStyle = ink;
@@ -3429,6 +3448,40 @@ function qrDots(ox, oy, m, ink, o = {}) {
     ctx.fillStyle = o.center || ink;
     rr(fx + m * 2, fy + m * 2, m * 3, m * 3, m * (o.centerR || 0)); ctx.fill();
   }
+}
+// QR 가운데 캐릭터: 게임 속 동글이와 같은 얼굴, 테마 색 그대로 (크림=먹선+파랑 판 어긋남, 자연=새싹, 네온=빛 테두리)
+// R = 캐릭터 자리 반지름(비워 둔 칸), bg = 그 자리를 덮을 바탕색
+function qrChar(g, cx, cy, R, bg) {
+  const r = R * 0.74, lw = Math.max(1.5, r * 0.13);
+  g.save();
+  g.beginPath(); g.arc(cx, cy, R * 0.98, 0, Math.PI * 2); g.fillStyle = bg; g.fill(); // 점이 몸에 닿지 않게 바탕
+  if (C.print) { // 리소 인쇄처럼 살짝 어긋난 파랑 판
+    g.beginPath(); g.arc(cx + r * 0.12, cy + r * 0.12, r, 0, Math.PI * 2); g.fillStyle = 'rgba(45,107,255,.35)'; g.fill();
+  }
+  if (C.nature) { // 머리 위 새싹 두 잎
+    g.fillStyle = '#5E8C3A'; g.strokeStyle = C.charLine; g.lineWidth = lw * 0.6;
+    for (const s of [-1, 1]) {
+      g.save(); g.translate(cx + s * r * 0.05, cy - r * 0.95); g.rotate(s * 0.75);
+      g.beginPath(); g.ellipse(0, -r * 0.2, r * 0.13, r * 0.26, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore();
+    }
+  }
+  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = C.charFill; g.fill();
+  if (C.charGlow) { g.shadowColor = C.charLine; g.shadowBlur = r * 0.5; }
+  g.lineWidth = lw; g.strokeStyle = C.charLine; g.stroke();
+  g.shadowBlur = 0;
+  // 눈 + 볼 (정면, 살짝 위)
+  g.fillStyle = C.charEye;
+  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * r * 0.32, cy - r * 0.1, r * 0.11, r * 0.16, 0, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = 'rgba(255,107,107,.45)';
+  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * r * 0.55, cy + r * 0.22, r * 0.14, r * 0.09, 0, 0, Math.PI * 2); g.fill(); }
+  // 웃는 입
+  g.beginPath(); g.arc(cx, cy + r * 0.12, r * 0.16, 0.15 * Math.PI, 0.85 * Math.PI);
+  g.lineWidth = lw * 0.6; g.lineCap = 'round'; g.strokeStyle = C.charEye; g.stroke();
+  g.restore();
+}
+function qrLogo(ox, oy, m, bg) {
+  const { c0, cz } = qrMods.logo;
+  qrChar(ctx, ox + (c0 + cz / 2) * m, oy + (c0 + cz / 2) * m, cz * m / 2, bg);
 }
 // 대기실 QR: 테마마다 판과 어울리게 (자연=양피지 쪽지+갈색 잉크, 크림=두께 있는 인쇄 카드+어긋난 파랑 판, 네온=네온 테두리 카드)
 // 인식률을 위해 점 찍는 자리는 항상 밝은 바탕 + 아주 진한 점, 여백(2칸)은 비워 둠
@@ -3440,6 +3493,7 @@ function themedQR(qx, qy, qs) {
     rr(qx, qy, qs, qs, m * 0.6); ctx.fillStyle = 'rgba(255,250,236,.75)'; ctx.fill(); // 점 찍는 자리는 더 밝게
     ornFrame(x, y, w, w, p * 0.35, p * 1.1, { mid: false });
     qrDots(ox, oy, m, '#2B1C0C', { rMod: 0.28, outerR: 1.3, holeR: 0.8, centerR: 0.7 });
+    qrLogo(ox, oy, m, '#FBF3DD');
     return;
   }
   if (C.print) {
@@ -3448,6 +3502,7 @@ function themedQR(qx, qy, qs) {
     tile(x, y, w, w, u * 0.006, '#FBF7EE', C.ink, Math.max(3, u * 0.006), Math.max(2.5, u * 0.0035));
     ctx.save(); ctx.globalAlpha = 0.22; qrDots(ox + m * 0.2, oy + m * 0.2, m, '#2D6BFF'); ctx.restore();
     qrDots(ox, oy, m, C.ink);
+    qrLogo(ox, oy, m, '#FBF7EE');
     return;
   }
   if (C.neon) {
@@ -3457,10 +3512,12 @@ function themedQR(qx, qy, qs) {
     shape(x, y, w, w, k); neonStroke(x, y, w, w);
     rr(qx, qy, qs, qs, m * 0.8); ctx.fillStyle = '#E8F8FF'; ctx.fill();
     qrDots(ox, oy, m, '#071028', { rMod: 0.3, outerR: 1.3, holeR: 0.8, centerR: 0.7, center: '#2A1673' });
+    qrLogo(ox, oy, m, '#E8F8FF');
     return;
   }
   ctx.fillStyle = '#fff'; ctx.fillRect(qx, qy, qs, qs);
   qrDots(ox, oy, m, '#0A0F1E');
+  qrLogo(ox, oy, m, '#fff');
 }
 
 // 대기실 게임 방식 표시 (알약 모양 대신 테마마다 눈에 띄는 물건으로)

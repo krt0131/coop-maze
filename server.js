@@ -46,17 +46,32 @@ let tunnelURL = null;
 let tunnelState = 'off'; // off | starting | on | failed
 let tunnelProc = null;
 
+const IS_WIN = process.platform === 'win32';
+const TUNNEL_EXE = path.join(__dirname, 'tools', IS_WIN ? 'cloudflared.exe' : 'cloudflared');
+const TUNNEL_TRIES = 4;   // 터널이 바로 꺼지면(일시적인 Cloudflare 오류 등) 이만큼 다시 시도
+let tunnelTry = 0, tunnelTimer = null, shuttingDown = false;
 function startTunnel() {
-  if (process.env.TUNNEL === '0') return;
-  const exe = path.join(__dirname, 'tools', process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared');
-  if (!fs.existsSync(exe)) { console.log('[터널] tools/cloudflared.exe 없음 → 같은 Wi-Fi 방식만 사용'); return; }
+  if (process.env.TUNNEL === '0' || shuttingDown) return;
+  if (!fs.existsSync(TUNNEL_EXE)) { console.log(`[터널] tools/${path.basename(TUNNEL_EXE)} 없음 → 같은 Wi-Fi 방식만 사용`); return; }
+  if (!IS_WIN) { try { fs.chmodSync(TUNNEL_EXE, 0o755); } catch (e) {} } // 맥/리눅스: 실행 권한이 빠져 있으면 붙임
+  tunnelTry++;
   tunnelState = 'starting';
-  console.log('[터널] 인터넷 주소 만드는 중... (10초 정도 걸려요)');
+  console.log(`[터널] 인터넷 주소 만드는 중... (10초 정도 걸려요)${tunnelTry > 1 ? ` [${tunnelTry}/${TUNNEL_TRIES}번째 시도]` : ''}`);
   // windowsHide를 쓰지 않음 → 서버 창(콘솔)을 같이 쓰므로 서버 창을 닫으면 터널도 함께 꺼짐
-  tunnelProc = spawn(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${PORT}`]);
+  let gotURL = false;
+  try {
+    tunnelProc = spawn(TUNNEL_EXE, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${PORT}`]);
+  } catch (e) { tunnelProc = null; tunnelGaveUp(`터널 프로그램을 실행하지 못함 (${e.code || e.message})`); return; }
+  // 실행 자체가 실패해도(권한·손상된 파일 등) 서버가 같이 죽지 않게
+  tunnelProc.on('error', e => {
+    tunnelProc = null; clearTimeout(tunnelTimer);
+    tunnelGaveUp(`터널 프로그램 실행 오류 (${e.code || e.message})`);
+  });
   const onData = buf => {
     const m = String(buf).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
     if (m && !tunnelURL) {
+      gotURL = true; tunnelTry = 0; // 한 번 연결되면, 나중에 끊겨도 다시 처음부터 재시도
+      clearTimeout(tunnelTimer);
       tunnelURL = m[0];
       tunnelState = 'on';
       console.log('');
@@ -67,23 +82,39 @@ function startTunnel() {
   };
   tunnelProc.stdout.on('data', onData);
   tunnelProc.stderr.on('data', onData);
+  const me = tunnelProc;
   tunnelProc.on('exit', code => {
-    console.log(`[터널] 종료됨 (code ${code}) → 같은 Wi-Fi 방식으로 계속 사용 가능`);
-    tunnelURL = null; tunnelState = 'failed'; tunnelProc = null;
-    broadcast({ t: 'tunnel', url: null, state: tunnelState });
-  });
-  setTimeout(() => {
-    if (tunnelState === 'starting') {
-      console.log('[터널] 30초 안에 주소를 못 받음 (인터넷 연결 확인) → 같은 Wi-Fi 방식 사용');
-      tunnelState = 'failed';
+    if (tunnelProc !== me) return; // 실행 오류로 이미 정리됨
+    clearTimeout(tunnelTimer);
+    tunnelURL = null; tunnelProc = null;
+    if (shuttingDown) return;
+    console.log(`[터널] 종료됨 (code ${code})`);
+    if (tunnelTry < TUNNEL_TRIES) {
+      tunnelState = 'starting';
       broadcast({ t: 'tunnel', url: null, state: tunnelState });
+      console.log('[터널] 3초 뒤 다시 연결해 볼게요...');
+      setTimeout(startTunnel, 3000);
+    } else tunnelGaveUp(gotURL ? '연결이 끊김' : `${TUNNEL_TRIES}번 시도했지만 주소를 못 받음`);
+  });
+  clearTimeout(tunnelTimer);
+  tunnelTimer = setTimeout(() => {
+    if (tunnelState === 'starting' && tunnelProc === me) {
+      console.log('[터널] 30초 안에 주소를 못 받음 → 다시 시도');
+      try { me.kill(); } catch (e) {} // exit 처리에서 재시도
     }
   }, 30000);
 }
-function stopTunnel() { if (tunnelProc) { try { tunnelProc.kill(); } catch (e) {} } }
+function tunnelGaveUp(why) {
+  tunnelState = 'failed';
+  console.log(`[터널] ${why} → 같은 Wi-Fi 방식으로 계속 사용 가능 (인터넷 확인 후 서버를 다시 켜면 재시도)`);
+  broadcast({ t: 'tunnel', url: null, state: tunnelState });
+}
+function stopTunnel() { shuttingDown = true; clearTimeout(tunnelTimer); if (tunnelProc) { try { tunnelProc.kill(); } catch (e) {} } }
 process.on('exit', stopTunnel);
-process.on('SIGINT', () => { stopTunnel(); process.exit(0); });
-process.on('SIGTERM', () => { stopTunnel(); process.exit(0); });
+// SIGHUP = 맥/리눅스에서 터미널 창을 닫을 때 → 터널도 같이 끄기 (윈도우는 지원 안 하는 신호가 있어 try)
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  try { process.on(sig, () => { stopTunnel(); process.exit(0); }); } catch (e) {}
+}
 
 // ---------- 보안: 운영자 전용 요청 구분 ----------
 const ADMIN_ONLY = new Set(['/reset', '/phase', '/sim', '/shutdown', '/net']);
@@ -142,8 +173,8 @@ function localIPs() {
     if (/^192\.168\./.test(ip)) s += 3;
     else if (/^10\./.test(ip)) s += 2;
     else if (/^172\.(1[6-9]|2\d|3[01])\./.test(ip)) s += 1;
-    if (/wi-?fi|wlan|무선|ethernet|이더넷/i.test(name)) s += 2;
-    if (/vEthernet|virtual|vmware|virtualbox|hyper-v|wsl|docker|loopback|bluetooth/i.test(name)) s -= 5;
+    if (/wi-?fi|wlan|무선|ethernet|이더넷|^en0$/i.test(name)) s += 2; // 맥은 보통 en0 = Wi-Fi
+    if (/vEthernet|virtual|vmware|virtualbox|hyper-v|wsl|docker|loopback|bluetooth|^(utun|bridge|awdl|llw|vmnet|anpi)\d/i.test(name)) s -= 5;
     return -s;
   };
   return ips.sort((a, b) => score(a) - score(b)).map(x => x.ip);
@@ -375,8 +406,9 @@ server.listen(PORT, () => { // 호스트 미지정 = IPv4/IPv6 모두 수신 (lo
   console.log('');
   console.log('  * 인터넷 터널이 연결되면 QR이 자동으로 인터넷 주소로 바뀌어요 (LTE 접속 가능).');
   console.log('  * 터널이 안 되면 폰과 PC가 같은 Wi-Fi에 있어야 합니다.');
-  console.log('  * 처음 실행 시 Windows 방화벽 창이 뜨면 "허용"을 눌러주세요.');
-  console.log('  종료: 게임종료.bat 실행, 또는 이 창 닫기');
+  if (IS_WIN) console.log('  * 처음 실행 시 Windows 방화벽 창이 뜨면 "허용"을 눌러주세요.');
+  else console.log('  * 맥: "들어오는 네트워크 연결 허용" 창이 뜨면 "허용"을 눌러주세요.');
+  console.log(`  종료: ${IS_WIN ? '게임종료.bat' : '게임종료.command'} 실행, 또는 이 창 닫기`);
   console.log('==============================================');
   console.log('');
   startTunnel();
@@ -387,7 +419,7 @@ server.on('error', e => {
     console.log('');
     console.log(`[오류] ${PORT}번 포트를 이미 다른 프로그램이 쓰고 있어요.`);
     console.log('  - 게임 서버 창이 이미 하나 켜져 있는지 확인하고 닫아주세요.');
-    console.log('  - 그래도 안 되면 게임종료.bat 을 실행한 뒤 다시 켜주세요.');
+    console.log(`  - 그래도 안 되면 ${IS_WIN ? '게임종료.bat' : '게임종료.command'} 을 실행한 뒤 다시 켜주세요.`);
     console.log('');
   } else console.error('[오류]', e.message);
   process.exit(1);
