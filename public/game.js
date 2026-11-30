@@ -1456,11 +1456,18 @@ function buildCircuit() {
   }
   return traces;
 }
+// 선 끝을 r만큼 짧게: 끝에 빈 링이 달릴 때 선이 링 안까지 삐져 들어가지 않게
+function trimEnd(pts, r) {
+  const [a, b] = pts.slice(-2), l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (l <= r) return pts;
+  return [...pts.slice(0, -1), [b[0] - (b[0] - a[0]) / l * r, b[1] - (b[1] - a[1]) / l * r]];
+}
 function tracePoint(tr, d) {
   for (const sg of tr.segs) if (d <= sg.at + sg.l) { const k = (d - sg.at) / sg.l; return [sg.x1 + (sg.x2 - sg.x1) * k, sg.y1 + (sg.y2 - sg.y1) * k]; }
   const e = tr.segs[tr.segs.length - 1]; return [e.x2, e.y2];
 }
-let pulses = [];
+let pulses = [], bgFade = 0; // bgFade: 게임 중 회로를 옅게 하는 정도 (0 그대로 ~ 1 옅게)
+const CIRCUIT_FADE = 0.6; // 게임 중 회로·칩 다리를 얼마나 옅게 할지 (0.6 = 40%만 보임)
 // 크림(인쇄) 배경: 미색 종이 + 종이 섬유 티끌 + 왼쪽 위 분홍·오른쪽 아래 파랑 망점 (리소 인쇄 느낌)
 function paperBackground() {
   const key = `print|${W}x${H}|${DPR}`;
@@ -1503,11 +1510,15 @@ function drawBackground(t) {
       const lg = ctx.createLinearGradient(0, 0, 0, H);
       lg.addColorStop(0, '#3F5BFF'); lg.addColorStop(0.5, '#5546FF'); lg.addColorStop(1, '#8B45FF');
       ctx.globalAlpha = 0.55; ctx.strokeStyle = lg; ctx.fillStyle = lg; ctx.lineJoin = 'round';
+      // 빈 링 자리: 링으로 끝나는 선은 링 가장자리에서 멈추고, 같은 자리에서 끝나는 가는 선도 링 안으로 들어가지 않게
+      const RING = L.u * 0.006, rings = traces.filter(tr => tr.w > 1).map(tr => tr.pts[tr.pts.length - 1]);
       for (const tr of traces) {
+        const [ex, ey] = tr.pts[tr.pts.length - 1];
+        const inRing = tr.w === 1 && rings.some(([rx, ry]) => Math.hypot(rx - ex, ry - ey) < RING * 1.5);
         ctx.lineWidth = tr.w * Math.max(1, L.u * 0.0012);
-        ctx.beginPath(); tr.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
-        const [ex, ey] = tr.pts[tr.pts.length - 1], r = L.u * (tr.w > 1 ? 0.006 : 0.004);
-        ctx.beginPath(); ctx.arc(ex, ey, r, 0, Math.PI * 2);
+        ctx.beginPath(); (tr.w > 1 || inRing ? trimEnd(tr.pts, RING) : tr.pts).forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+        if (inRing) continue;
+        ctx.beginPath(); ctx.arc(ex, ey, tr.w > 1 ? RING : L.u * 0.004, 0, Math.PI * 2);
         if (tr.w > 1) { ctx.globalAlpha = 0.8; ctx.strokeStyle = '#DDE6FF'; ctx.stroke(); ctx.strokeStyle = lg; ctx.globalAlpha = 0.55; }
         else ctx.fill();
       }
@@ -1515,23 +1526,44 @@ function drawBackground(t) {
     }) };
     pulses = [];
   }
-  ctx.drawImage(bgCache.cv, 0, 0, W, H);
+  // 게임 중(카운트다운·플레이·클리어)에는 회로가 옅어져(투명도↑) 미로가 또렷하게 떠 보임. 대기·결과 화면은 그대로
+  // 회로 없는 바탕을 깔고, 그 위에 회로 있는 배경을 옅게 겹침 (서서히 바뀜)
+  const fadeOn = state === 'countdown' || state === 'play' || state === 'clear';
+  bgFade += ((fadeOn ? 1 : 0) - bgFade) * Math.min(1, Math.max(0, t - (bgCache.fadeT || t)) / 350); bgCache.fadeT = t;
+  if (bgFade > 0.01) {
+    if (!bgCache.plain) bgCache.plain = offscreen(() => {
+      const g = ctx.createRadialGradient(W / 2, -H * 0.1, 0, W / 2, -H * 0.1, Math.max(W, H) * 1.05);
+      g.addColorStop(0, C.bgTop); g.addColorStop(0.55, '#06101F'); g.addColorStop(1, C.bg);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    });
+    ctx.drawImage(bgCache.plain, 0, 0, W, H);
+  }
+  ctx.globalAlpha = 1 - CIRCUIT_FADE * bgFade; ctx.drawImage(bgCache.cv, 0, 0, W, H); ctx.globalAlpha = 1;
   // 흐르는 빛
   const tr = bgCache.traces;
-  while (pulses.length < 6) pulses.push({ tr: tr[Math.floor(Math.random() * tr.length)], t0: t + Math.random() * 1500, sp: L.u * (0.12 + Math.random() * 0.1) / 1000 });
+  while (pulses.length < 6) pulses.push({ tr: tr[Math.floor(Math.random() * tr.length)], t0: t + Math.random() * 1500, sp: L.u * (0.05 + Math.random() * 0.04) / 1000 }); // 천천히 흐르게
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (const p of pulses) {
     const d = (t - p.t0) * p.sp;
     if (d < 0) continue;
     if (d > p.tr.len) { p.done = true; continue; }
-    const fade = Math.min(1, d / (L.u * 0.03), (p.tr.len - d) / (L.u * 0.03));
-    for (let i = 0; i < 6; i++) { // 꼬리
-      const [x, y] = tracePoint(p.tr, Math.max(0, d - i * L.u * 0.006));
-      ctx.globalAlpha = fade * (1 - i / 6) * 0.9;
-      ctx.fillStyle = i ? '#7F8CFF' : '#E8F4FF';
-      ctx.beginPath(); ctx.arc(x, y, L.u * (i ? 0.0035 : 0.0045), 0, Math.PI * 2); ctx.fill();
+    const fade = Math.min(1, d / (L.u * 0.03), (p.tr.len - d) / (L.u * 0.03)) * (1 - CIRCUIT_FADE * bgFade); // 게임 중엔 빛도 같이 옅게
+    // 광섬유 빛: 선을 따라 가늘고 긴 빛줄기가 흐름 (바깥 은은한 번짐 + 아주 가는 밝은 심, 뒤로 갈수록 흐려짐)
+    const TAIL = L.u * 0.07, M = 16, seg = [];
+    for (let i = 0; i <= M; i++) seg.push(tracePoint(p.tr, Math.max(0, d - TAIL * i / M)));
+    for (const [w, col, k0] of [[L.u * 0.005, '#5A6CFF', 0.35], [Math.max(1, L.u * 0.0016), '#E8F4FF', 1]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = k0 < 1 ? 'butt' : 'round'; // 번짐은 조각끼리 안 겹치게 (겹치면 마디가 밝게 뜸)
+      for (let i = 0; i < M; i++) {
+        ctx.globalAlpha = fade * k0 * Math.pow(1 - i / M, 1.6);
+        ctx.beginPath(); ctx.moveTo(seg[i][0], seg[i][1]); ctx.lineTo(seg[i + 1][0], seg[i + 1][1]); ctx.stroke();
+      }
     }
+    // 머리: 작고 또렷한 빛점
+    const hg = ctx.createRadialGradient(seg[0][0], seg[0][1], 0, seg[0][0], seg[0][1], L.u * 0.006);
+    hg.addColorStop(0, 'rgba(255,255,255,1)'); hg.addColorStop(0.35, 'rgba(190,210,255,.7)'); hg.addColorStop(1, 'rgba(120,140,255,0)');
+    ctx.globalAlpha = fade; ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.arc(seg[0][0], seg[0][1], L.u * 0.006, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
   pulses = pulses.filter(p => !p.done);
@@ -1872,64 +1904,53 @@ function drawExitSign(t, cs, ox, oy) {
   const glow = 0.5 + 0.5 * Math.sin(t / 300);
   const open = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => !isWall(maze.exit.x - dx, maze.exit.y - dy)) || [1, 0];
   const flip = open[0] < 0;
-  // 가로로 긴 판: 왼쪽에 비상구 마크(문 + 달리는 사람), 오른쪽에 위아래로 긴 '>' 화살표
-  // 칸이 작은 미로에서도 잘 보이게 최소 크기를 둠 (옆 벽 위로 걸쳐도 괜찮음)
-  const sh = Math.max(cs * 0.95, L.u * 0.05), ih = sh * 0.74, cx = ox + (maze.exit.x + 0.5) * cs, cy = oy + (maze.exit.y + 0.5) * cs;
+  // 한 칸에 딱 맞는 정사각형 판: 가운데에 비상구 마크(문 + 달리는 사람)만 (화살표 없음)
+  const sh = cs * 0.9, ih = sh * 0.78, cx = ox + (maze.exit.x + 0.5) * cs, cy = oy + (maze.exit.y + 0.5) * cs;
   const art = exitArt(ih);
   const key = `${cs}|${sh}|${DPR}|${themeName}|${flip}|${!!art}`;
   if (!exitSprite || exitSprite.key !== key) {
-    // 그림의 왼쪽 52%(문 + 사람)만 쓰고, 화살표는 직접 그림
+    // 그림의 왼쪽 52%(문 + 사람)만 씀
     const SPLIT = 0.52, doorAsp = art ? art.aspect * SPLIT : 0.82;
-    const dh = ih, dw = dh * doorAsp, chH = dh * 0.72, chW = chH * 0.36, chT = chW * 0.52;
-    const pad = sh * 0.13, gap = sh * 0.14, sw = pad * 2 + dw + gap + chW, r = sh * 0.12, x = -sw / 2, y = -sh / 2;
-    const doorX = x + pad, chX = doorX + dw + gap;
+    const dh = ih, dw = dh * doorAsp;
+    const sw = sh, r = sh * 0.12, x = -sw / 2, y = -sh / 2;
+    const doorX = -dw / 2;
     const icon = (which, color, worn) => {
       if (!art) return;
       const img = exitTint(art, which, color, worn), W0 = img.width, H0 = img.height;
       ctx.save(); if (flip) ctx.scale(-1, 1);
+      ctx.imageSmoothingQuality = 'high'; // 크게 만든 그림을 줄일 때 뭉개지지 않게
       ctx.drawImage(img, 0, 0, W0 * SPLIT, H0, doorX, -dh / 2, dw, dh);
       ctx.restore();
     };
-    // '>' 화살표: 위아래로 길고 좌우로 짧은 굵은 꺾쇠 (출구가 왼쪽이면 '<')
-    const chevron = (fill, stroke, lw2) => {
-      ctx.save(); if (flip) ctx.scale(-1, 1);
-      ctx.beginPath();
-      ctx.moveTo(chX, -chH / 2); ctx.lineTo(chX + chT, -chH / 2); ctx.lineTo(chX + chW, 0);
-      ctx.lineTo(chX + chT, chH / 2); ctx.lineTo(chX, chH / 2); ctx.lineTo(chX + chW - chT, 0); ctx.closePath();
-      ctx.lineJoin = 'round';
-      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-      if (stroke) { ctx.lineWidth = lw2; ctx.strokeStyle = stroke; ctx.stroke(); }
-      ctx.restore();
-    };
+    // 정사각형 판에서는 화살표를 그리지 않음 (출구 방향은 문·사람 그림이 뒤집혀서 알려 줌)
     const paint = (lw) => {
       if (C.nature) {
         // 자연: 양피지 판에 초록 잉크 도장 (문은 잉크, 사람은 종이색으로 남김)
         parchment(() => rr(x, y, sw, sh, sh * 0.06), x, y, sw, sh, C.panel, { shadow: 0.4 });
         rr(x + sh * 0.05, y + sh * 0.05, sw - sh * 0.1, sh * 0.9, sh * 0.03); ctx.lineWidth = Math.max(1, sh * 0.025); ctx.strokeStyle = 'rgba(30,107,54,.7)'; ctx.stroke();
-        ctx.globalAlpha = 0.92; icon('fill', INK_GREEN, true); chevron(INK_GREEN); ctx.globalAlpha = 1; icon('man', C.panel);
+        ctx.globalAlpha = 0.92; icon('fill', INK_GREEN, true); ctx.globalAlpha = 1; icon('man', C.panel);
       } else if (C.print) {
         // 크림: 두께 있는 보드게임 판에 초록 인쇄 + 종이색 사람 + 먹 윤곽선
         tile(x, y, sw, sh, sh * 0.06, C.panel, C.ink, Math.max(2, cs * 0.05), lw);
         icon('fill', EXIT_GREEN); icon('outline', C.ink); icon('man', '#FBF7EE'); // 사람이 윤곽선에 묻히지 않게 맨 위에
-        chevron(EXIT_GREEN, C.ink, Math.max(1, sh * 0.03));
       } else if (C.neon) {
         // 네온: 어두운 판 + 초록 네온관 테두리, 문은 윤곽선, 사람·화살표는 밝게
         shape(x, y, sw, sh, r); ctx.fillStyle = neonFill(y, sh); ctx.fill();
         shape(x, y, sw, sh, r); neonStroke(x, y, sw, sh, NEON_GREEN, NEON_GREEN, lw);
-        ctx.save(); ctx.shadowColor = NEON_GREEN; ctx.shadowBlur = sh * 0.1;
+        // 빛 번짐은 은은하게 한 번, 그 위에 번짐 없는 선명한 그림을 다시 얹어 또렷하게
+        ctx.save(); ctx.shadowColor = NEON_GREEN; ctx.shadowBlur = sh * 0.05;
         icon('outline', NEON_GREEN);
-        // 사람은 화살표와 같은 밝은 색으로 꽉 채움 (문 안은 어둡게 두어 사람이 또렷하게)
-        const BRIGHT = '#C8FFDF';
-        ctx.shadowBlur = sh * 0.06; icon('man', BRIGHT); chevron(BRIGHT);
-        ctx.shadowBlur = 0; icon('man', BRIGHT); chevron(BRIGHT);
+        const BRIGHT = '#C8FFDF'; // 사람은 밝게 꽉 채움 (문 안은 어둡게 두어 사람이 또렷하게)
+        ctx.shadowBlur = sh * 0.04; icon('man', BRIGHT);
+        ctx.shadowBlur = 0; icon('outline', NEON_GREEN); icon('man', BRIGHT);
         ctx.restore();
       } else {
         rr(x, y, sw, sh, r); ctx.fillStyle = EXIT_GREEN; ctx.fill();
         ctx.lineWidth = lw; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
-        icon('fill', '#FFFFFF'); icon('man', EXIT_GREEN); chevron('#FFFFFF');
+        icon('fill', '#FFFFFF'); icon('man', EXIT_GREEN);
       }
     };
-    const size = sw + cs * 1.2; // 빛 번짐까지 들어가게 넉넉히
+    const size = Math.ceil((sw + cs * 1.2) / 2) * 2; // 빛 번짐까지 넉넉히. 짝수 정수 크기 → 가운데가 픽셀 경계에 맞고, 붙일 때 늘어나지 않음
     const sign = sprite(size, () => paint(Math.max(1.5, cs * 0.04)));
     // 네온만 빛 번짐: 판을 멀리 옆에 그리고 그림자만 제자리로 옮겨 옴 (그림자 거리·번짐은 기기 픽셀 단위)
     const halo = sprite(size, () => {
@@ -1942,12 +1963,14 @@ function drawExitSign(t, cs, ox, oy) {
   const { size } = exitSprite;
   if (C.print) {
     // 크림(인쇄): 빛 대신 먹색 테두리가 숨 쉬듯 굵어졌다 얇아짐 → 가벼우니 그때그때 그림
-    ctx.save(); ctx.translate(cx, cy); exitSprite.paint(Math.max(1.5, cs * (0.04 + glow * 0.03))); ctx.restore();
+    ctx.save(); ctx.translate(Math.round(cx), Math.round(cy)); exitSprite.paint(Math.max(1.5, cs * (0.04 + glow * 0.03))); ctx.restore();
     return;
   }
+  // 그림을 화면 픽셀에 딱 맞춰 원래 크기 그대로 붙임 (반 픽셀 어긋나거나 살짝 줄면 전체가 흐려 보임)
+  const px = Math.round((cx - size / 2) * DPR) / DPR, py = Math.round((cy - size / 2) * DPR) / DPR, ds = exitSprite.sign.width / DPR;
   ctx.save();
-  if (C.neon) { ctx.globalAlpha = 0.4 + glow * 0.6; ctx.drawImage(exitSprite.halo, cx - size / 2, cy - size / 2, size, size); ctx.globalAlpha = 1; }
-  ctx.drawImage(exitSprite.sign, cx - size / 2, cy - size / 2, size, size);
+  if (C.neon) { ctx.globalAlpha = 0.4 + glow * 0.6; ctx.drawImage(exitSprite.halo, px, py, ds, ds); ctx.globalAlpha = 1; }
+  ctx.drawImage(exitSprite.sign, px, py, ds, ds);
   ctx.restore();
 }
 
@@ -1958,6 +1981,12 @@ function drawMaze(t) {
     const key = `${themeName}|${maze.grid.join('')}|${cs}|${ox}|${oy}|${W}x${H}|${DPR}`;
     if (!mazeCache || mazeCache.key !== key) mazeCache = { key, cv: offscreen(() => (C.nature ? natureMazeLayer : neonMazeLayer)(cs, ox, oy, mw, mh)) };
     // 화면 전체 크기 그림이지만 미로 둘레(바깥 테두리·그림자 여유 포함)만 잘라 붙임
+    if (C.neon) {
+      // 칩 다리·배선: 게임 중엔 배경 회로처럼 옅게 (미로를 가리지 않게)
+      const chip = chipLayer(ox, oy, mw, mh, { pitch: cs * 0.5, pinW: cs * 0.16, pinL: cs * 0.28, ring: cs * 0.14, k: cs * 0.6, maxLen: vsOn() ? cs * 1.1 : L.u * 0.17, margin: cs * 1.0 });
+      ctx.globalAlpha = 1 - CIRCUIT_FADE * bgFade; ctx.drawImage(chip, 0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
     const e = cs * 1.6, sx = Math.max(0, ox - e), sy = Math.max(0, oy - e);
     const sw = Math.min(W - sx, mw + e * 2), sh = Math.min(H - sy, mh + e * 2);
     ctx.drawImage(mazeCache.cv, sx * DPR, sy * DPR, sw * DPR, sh * DPR, sx, sy, sw, sh);
@@ -2849,6 +2878,49 @@ function botIcon(x, y, size, color) {
   ctx.beginPath(); ctx.moveTo(-s * 0.12, s * 0.2); ctx.lineTo(s * 0.12, s * 0.2); ctx.stroke(); // 입
   ctx.restore();
 }
+// 축하 꼬깔(🎉) 선 그림: 왼쪽 아래 꼭짓점에서 오른쪽 위로 터지는 꼬깔 + 꼬불 리본 + 색종이. mirror면 좌우 뒤집음
+function partyIcon(x, y, size, mirror = false) {
+  const k = size / 2, lw = Math.max(1.4, size * 0.06);
+  const CONE = '#FFD23F', RIB1 = '#FF6FA8', RIB2 = '#58D5F2', DOT = '#B79CFF';
+  ctx.save(); ctx.translate(x, y); if (mirror) ctx.scale(-1, 1); ctx.scale(k, k);
+  ctx.lineWidth = lw / k; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const glow = c => { ctx.strokeStyle = ctx.fillStyle = ctx.shadowColor = c; ctx.shadowBlur = size * 0.25; };
+  // 꼬깔: 꼭짓점 + 입구(살짝 둥근) + 줄무늬 두 줄
+  glow(CONE);
+  ctx.beginPath(); ctx.moveTo(-0.42, -0.12); ctx.lineTo(-0.85, 0.85); ctx.lineTo(0.12, 0.42);
+  ctx.quadraticCurveTo(-0.02, 0.08, -0.42, -0.12); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-0.57, 0.22); ctx.lineTo(-0.22, 0.57); ctx.moveTo(-0.71, 0.55); ctx.lineTo(-0.52, 0.72); ctx.stroke();
+  // 꼬불 리본 두 가닥
+  glow(RIB1);
+  ctx.beginPath(); ctx.moveTo(-0.18, 0.02); ctx.bezierCurveTo(-0.3, -0.35, 0.15, -0.35, 0.02, -0.62); ctx.quadraticCurveTo(-0.06, -0.8, 0.12, -0.88); ctx.stroke();
+  glow(RIB2);
+  ctx.beginPath(); ctx.moveTo(0.02, 0.2); ctx.bezierCurveTo(0.35, 0.3, 0.38, -0.12, 0.66, -0.05); ctx.quadraticCurveTo(0.84, 0.0, 0.9, -0.2); ctx.stroke();
+  // 색종이: 작은 동그라미·짧은 선
+  glow(DOT);
+  for (const [cx, cy, r] of [[0.42, -0.62, 0.07], [0.8, 0.32, 0.06]]) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); }
+  glow(CONE);
+  ctx.beginPath(); ctx.moveTo(0.26, -0.3); ctx.lineTo(0.36, -0.4); ctx.moveTo(0.62, -0.62); ctx.lineTo(0.62, -0.78); ctx.stroke();
+  glow(RIB1);
+  ctx.beginPath(); ctx.moveTo(0.48, 0.02); ctx.lineTo(0.6, 0.12); ctx.stroke();
+  ctx.restore();
+}
+// 흔드는 폰(📳) 선 그림: 살짝 기운 폰 + 양옆 흔들림 줄
+function shakePhoneIcon(x, y, size, color) {
+  const k = size / 2, lw = Math.max(1.4, size * 0.07);
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+  ctx.lineWidth = lw / k; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = ctx.fillStyle = ctx.shadowColor = color; ctx.shadowBlur = size * 0.3;
+  ctx.save(); ctx.rotate(-0.22);
+  ctx.beginPath(); ctx.roundRect(-0.36, -0.68, 0.72, 1.36, 0.14); ctx.stroke();      // 몸체
+  ctx.beginPath(); ctx.moveTo(-0.1, -0.52); ctx.lineTo(0.1, -0.52); ctx.stroke();     // 스피커
+  ctx.beginPath(); ctx.arc(0, 0.5, 0.06, 0, Math.PI * 2); ctx.fill();                // 버튼
+  ctx.restore();
+  // 흔들림: 양옆 짧은 호 두 겹
+  for (const sx of [-1, 1]) for (const [r, a] of [[0.62, 0.5], [0.86, 0.42]]) {
+    ctx.beginPath(); ctx.arc(0, 0, r, sx > 0 ? -a : Math.PI - a, sx > 0 ? a : Math.PI + a); ctx.stroke();
+  }
+  ctx.restore();
+}
 // 글자 사이에 도우미 그림 끼워 쓰기: before + [그림] + after (align: left | center | right)
 function textBot(before, after, x, y, size, color, weight = 700, align = 'left') {
   ctx.font = `${weight} ${size}px ${FONT}`;
@@ -2955,6 +3027,85 @@ function neonBrackets(x, y, w, h, k) {
   const sw = u * 0.012, sh = Math.max(2, u * 0.003);
   for (let i = 0; i < 5; i++) ctx.fillRect(x + w - u * 0.02 - (i + 1) * sw * 1.4, y + u * 0.012, sw, sh);
   ctx.restore();
+}
+
+// 칩 다리 + 배선 (네온): 판 가장자리를 따라 핀을 고르게 세우고, 핀마다 배선이 바깥으로 뻗어 나감.
+// 가운데 핀은 곧게, 가장자리로 갈수록 45°로 더 크게 벌어져 서로 겹치지 않음 (부채꼴). 끝은 링·점·네모 패드, 가끔 작은 부품.
+// 판 위치·크기마다 한 번만 그려 두고 붙임 (빛 번짐이 무거워서)
+const chipCache = new Map();
+function chipLayer(x, y, w, h, o) {
+  const key = [x, y, w, h, o.pitch, o.maxLen, W, H, DPR].map(v => Math.round(v * 10)).join('|');
+  if (chipCache.has(key)) return chipCache.get(key);
+  if (chipCache.size > 12) chipCache.clear();
+  const cv = offscreen(() => {
+    const R = rand(Math.round(w * 7 + h * 13) + 101), u = L.u;
+    const pw = o.pinW, pl = o.pinL, lw = Math.max(1, u * 0.0014);
+    const sides = [ // [시작점, 따라가는 방향, 바깥 방향, 길이]
+      [[x, y], [1, 0], [0, -1], w], [[x, y + h], [1, 0], [0, 1], w],
+      [[x, y], [0, 1], [-1, 0], h], [[x + w, y], [0, 1], [1, 0], h],
+    ];
+    const pins = [], lines = [], ends = [], parts = [];
+    for (const [[px, py], a, n, len] of sides) {
+      const usable = len - o.margin * 2, cnt = Math.max(1, Math.floor(usable / o.pitch) + 1), step = cnt > 1 ? usable / (cnt - 1) : 0;
+      const rg = o.ring || 0, P = (along, out) => [px + a[0] * along + n[0] * (out + rg), py + a[1] * along + n[1] * (out + rg)];
+      const T = i => o.margin + i * step;
+      // 다리를 불규칙한 묶음(2~5가닥)과 빈자리(1~3칸)로 나눔 → 일정하게 늘어선 다리가 아니라 군데군데 모인 배선
+      const runs = [];
+      for (let i = Math.floor(R() * 2); i < cnt;) {
+        const m = Math.min(cnt - i, 2 + Math.floor(R() * 4));
+        runs.push([i, i + m - 1]); i += m + 1 + Math.floor(R() * 3);
+      }
+      const used = new Set();
+      runs.forEach(([i0, i1], ri) => {
+        // 묶음이 함께 꺾일 방향: 곧게(30%) 또는 옆 묶음과 안 부딪칠 만큼만 한쪽으로
+        const left = ri ? T(i0) - T(runs[ri - 1][1]) : T(i0), right = ri < runs.length - 1 ? T(runs[ri + 1][0]) - T(i1) : len - T(i1);
+        const r = R(), sg = r < 0.3 ? 0 : r < 0.65 ? -1 : 1, room = (sg < 0 ? left : right) * 0.42;
+        const d = sg ? Math.min(o.maxLen * 0.4, room * (0.6 + 0.4 * R())) : 0;
+        const base = o.maxLen * (0.06 + R() * 0.3);
+        for (let j = i0; j <= i1; j++) {
+          used.add(j);
+          const t = T(j), L1 = base + (sg > 0 ? i1 - j : j - i0) * step * 0.414; // 함께 꺾여도 간격이 같게
+          const L3 = Math.max(o.maxLen * 0.08, (o.maxLen - L1 - d) * (0.25 + 0.75 * R()));
+          const pts = (d ? [[t, pl], [t, pl + L1], [t + sg * d, pl + L1 + d], [t + sg * d, pl + L1 + d + L3]] : [[t, pl], [t, pl + L1 + L3]]).map(([al, ou]) => P(al, ou));
+          const e = R(), kind = e < 0.45 ? 'ring' : e < 0.85 ? 'dot' : 'pad';
+          lines.push(kind === 'ring' ? trimEnd(pts, pw * 0.42) : pts);
+          ends.push({ p: pts[pts.length - 1], k: kind });
+          if (R() < 0.15 && L3 > pw * 3) parts.push({ c: P(t + sg * d, pl + L1 + d + L3 * 0.5), vert: n[0] === 0 });
+        }
+      });
+      // 다리: 배선이 있는 곳은 모두, 빈자리는 띄엄띄엄
+      for (let i = 0; i < cnt; i++) if (used.has(i) || R() < 0.35) { const t = T(i); pins.push([P(t - pw / 2, 0), P(t + pw / 2, pl)]); }
+    }
+    ctx.save();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.shadowColor = 'rgba(85,100,255,.8)'; ctx.shadowBlur = 4 * DPR;
+    // 배선
+    ctx.globalAlpha = 0.7; ctx.strokeStyle = '#7890FF'; ctx.lineWidth = lw;
+    ctx.beginPath(); for (const pts of lines) pts.forEach(([a, b], i) => i ? ctx.lineTo(a, b) : ctx.moveTo(a, b)); ctx.stroke();
+    // 끝: 링·점·네모 패드
+    ctx.globalAlpha = 0.8; ctx.strokeStyle = ctx.fillStyle = '#A9B8FF';
+    for (const e of ends) {
+      const [ex, ey] = e.p;
+      ctx.beginPath();
+      if (e.k === 'ring') { ctx.arc(ex, ey, pw * 0.42, 0, Math.PI * 2); ctx.lineWidth = lw; ctx.stroke(); }
+      else if (e.k === 'dot') { ctx.arc(ex, ey, pw * 0.3, 0, Math.PI * 2); ctx.fill(); }
+      else ctx.fillRect(ex - pw * 0.38, ey - pw * 0.38, pw * 0.76, pw * 0.76);
+    }
+    // 작은 부품: 선을 끊고 테두리만 있는 네모
+    for (const q of parts) {
+      const bw = q.vert ? pw * 0.75 : pw * 1.25, bh = q.vert ? pw * 1.25 : pw * 0.75;
+      ctx.globalAlpha = 1; ctx.fillStyle = C.bg; ctx.fillRect(q.c[0] - bw / 2, q.c[1] - bh / 2, bw, bh);
+      ctx.globalAlpha = 0.8; ctx.lineWidth = lw; ctx.strokeRect(q.c[0] - bw / 2, q.c[1] - bh / 2, bw, bh);
+    }
+    // 칩 바깥 테두리 (판 둘레를 한 겹 더 두름: 칩 패키지 이중 테두리)
+    if (o.ring) { const rg = o.ring; shape(x - rg, y - rg, w + rg * 2, h + rg * 2, (o.k || 0) + rg); ctx.globalAlpha = 0.75; ctx.strokeStyle = '#8FA2FF'; ctx.lineWidth = lw; ctx.stroke(); }
+    // 핀(칩 다리)
+    ctx.globalAlpha = 0.65; ctx.fillStyle = '#9DAEFF'; ctx.shadowBlur = 3 * DPR;
+    for (const [[ax, ay], [bx, by]] of pins) ctx.fillRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay));
+    ctx.restore();
+  });
+  chipCache.set(key, cv);
+  return cv;
 }
 
 function card(x, y, w, h, r, fill = C.panel, stroke = null) {
@@ -3550,7 +3701,7 @@ function drawLobby(t) {
   const tx = qx + qs + w * 0.06;
   let y = b.y + h * 0.18;
   const vs = match !== 'coop';
-  text(vs ? `${match === 'vs2' ? '2 vs 2' : '4 vs 4'} 미로 대결` : '4인 협동 미로 탈출', tx, y, u * 0.05, C.ink, 800, 'left');
+  text(vs ? `${match === 'vs2' ? '2 vs 2' : '4 vs 4'} 미로 대결` : '전국미로자랑', tx, y, u * 0.05, C.ink, 800, 'left');
   // 모드 배지 (폰에서 바꿈)
   {
     const isItem = mode === 'item';
@@ -3602,7 +3753,11 @@ function drawLobby(t) {
     ctx.font = `${key ? 900 : 700} ${fs0}px ${FONT}`;
     const room = b.x + b.w - u * 0.05 - (tx + u * 0.05), tw = ctx.measureText(s).width;
     if (tw > room) fs0 *= room / tw;
-    text(s, tx + u * 0.05, y, fs0, key ? P[DIRS[i]].color : C.ink, key ? 900 : 700, 'left');
+    if (C.neon && s.startsWith('📳')) {
+      const rest = s.replace(/^📳\s*/, ''), is = fs0 * 1.1;
+      shakePhoneIcon(tx + u * 0.05 + is / 2, y, is, P[DIRS[i]].color);
+      text(rest, tx + u * 0.05 + is + fs0 * 0.3, y, fs0, key ? P[DIRS[i]].color : C.ink, key ? 900 : 700, 'left');
+    } else text(s, tx + u * 0.05, y, fs0, key ? P[DIRS[i]].color : C.ink, key ? 900 : 700, 'left');
     y += u * 0.06;
   });
   y += u * 0.02;
@@ -3746,7 +3901,13 @@ function drawResult(t) {
   const b = panel(w, h);
   if (runMatch !== 'coop') return drawVsResult(t, el, b, w, h);
   let y = b.y + h * 0.1;
-  text(runMode === 'item' ? '🎉 아이템전 탈출! 🎉' : '🎉 모든 미로 탈출! 🎉', W / 2, y, u * 0.05, C.ink, 800);
+  if (C.neon) {
+    const title = runMode === 'item' ? '아이템전 탈출!' : '모든 미로 탈출!', fz = u * 0.05;
+    ctx.font = `800 ${fz}px ${FONT}`; const tw = ctx.measureText(title).width, is = fz * 1.15, gap = fz * 0.45;
+    text(title, W / 2, y, fz, C.ink, 800);
+    partyIcon(W / 2 - tw / 2 - gap - is / 2, y, is);
+    partyIcon(W / 2 + tw / 2 + gap + is / 2, y, is, true);
+  } else text(runMode === 'item' ? '🎉 아이템전 탈출! 🎉' : '🎉 모든 미로 탈출! 🎉', W / 2, y, u * 0.05, C.ink, 800);
   const total = stageTimes.reduce((a, c) => a + c, 0);
   y += h * 0.13;
   text(fmt(total), W / 2, y, u * 0.075, C.good, 900);
