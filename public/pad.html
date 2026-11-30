@@ -402,8 +402,9 @@ function renderPad() {
     ? (motionSeen ? `위아래로 흔들면 ${INFO[v].arrow} · 좌우로 흔들면 ${INFO[h].arrow}` : `화면을 ${INFO[v].arrow} 또는 ${INFO[h].arrow} 쪽으로 밀어요`)
     : (motionSeen ? '폰을 흔들면 한 칸 이동!' : `화면을 ${i.to} 쓱 밀어요`);
   if (netOn) {
-    $('bigArrow').textContent = '🕸';
-    $('guide').textContent = motionSeen ? '그물에 걸렸어요! 다같이 흔드세요!' : '그물에 걸렸어요! 화면을 마구 톡톡 두드려요!';
+    const shock = theme === 'neon'; // 네온 테마는 그물 대신 감전
+    $('bigArrow').textContent = shock ? '⚡' : '🕸';
+    $('guide').textContent = (shock ? '감전됐어요! ' : '그물에 걸렸어요! ') + (motionSeen ? '다같이 흔드세요!' : '화면을 마구 톡톡 두드려요!');
   }
   pad.classList.toggle('net', netOn);
   $('motionBtn').classList.toggle('on', !motionSeen);
