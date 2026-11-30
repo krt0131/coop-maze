@@ -133,7 +133,9 @@ const NET_BOT_MS = 1100;          // 도우미 봇이 한 번 흔드는 간격
 const NET_DETOUR = [[4, 12], [3, 16], [1, 99]];
 const NET_COLOR = '#E8833A'; // 아이템으로 갈라지는 지점이 출구에서 최소 이만큼 떨어져 있어야 함
 let FONT = THEMES.classic.font;
-try { applyTheme(localStorage.getItem('maze-theme') || 'classic'); } catch (e) { applyTheme('classic'); }
+// 미리보기(vercel) 배포본은 처음 열면 네온, 평소(로컬 서버)는 크림
+const DEFAULT_THEME = /.vercel.app$/.test(location.hostname) ? 'neon' : 'classic';
+try { applyTheme(localStorage.getItem('maze-theme') || DEFAULT_THEME); } catch (e) { applyTheme(DEFAULT_THEME); }
 // 캔버스는 웹 글꼴을 스스로 불러오지 않아서, 크림 테마 제목 글꼴(도현)을 미리 받아 둠
 // 자연 테마 글꼴(고운바탕, 양피지와 어울리는 바탕체)도 같은 이유로 미리 받아 둠
 if (document.fonts) {
@@ -241,7 +243,21 @@ function readBest(m) { try { const b = Number(localStorage.getItem(bestKey(m)));
 bestTotal = readBest('normal');
 
 // ---------------- 유틸 ----------------
-const now = () => performance.now();
+// 게임 시계: 일시정지 중에는 멈춤 → 타이머·봇·기믹·애니메이션이 모두 그 자리에 섬
+let pausedAt = 0, pausedTotal = 0;
+const now = () => (pausedAt || performance.now()) - pausedTotal;
+function resumeClock() { if (pausedAt) { pausedTotal += performance.now() - pausedAt; pausedAt = 0; } syncPauseUI(); }
+function canPause() { return state === 'countdown' || state === 'play' || state === 'clear'; }
+function togglePause() {
+  if (pausedAt) { resumeClock(); post('/phase', { phase: state }); return; }
+  if (!canPause()) return;
+  pausedAt = performance.now(); syncPauseUI();
+  post('/phase', { phase: 'pause' });
+}
+function syncPauseUI() {
+  const b = document.getElementById('pauseBtn');
+  if (b) b.textContent = pausedAt ? '▶ 계속하기 (P)' : '⏸ 일시정지 (P)';
+}
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const easeOut = t => 1 - Math.pow(1 - t, 3);
 function fmt(ms) {
@@ -736,10 +752,12 @@ function isWall(x, y) {
 
 // ---------------- 상태 전환 ----------------
 function setState(s) {
+  resumeClock();
   state = s; stateT = now();
   post('/phase', { phase: s });
 }
 function toLobby() {
+  resumeClock();
   state = 'lobby'; // 배치(협동/대결)를 먼저 대기 화면 기준으로
   loadStage(0);
   stageTimes = [];
@@ -784,6 +802,7 @@ function finishRun() {
 // ---------------- 입력 ----------------
 function handleSwipe(slot, dir, kind) {
   lastActivity = now();
+  if (pausedAt) return; // 일시정지 중엔 폰·키 입력 무시
   const card = cards[slot];
   if (botsOnly && state !== 'lobby' && state !== 'result') return; // 봇만 진행 중엔 폰 입력 무시
   if (state === 'play' && char.net) {
@@ -1059,6 +1078,8 @@ addEventListener('keydown', e => {
   } else if (k === 't' || k === 'T') {
     const names = Object.keys(THEMES);
     setTheme(names[(names.indexOf(themeName) + 1) % names.length]);
+  } else if (k === 'p' || k === 'P' || k === ' ') {
+    e.preventDefault(); togglePause();
   } else if (k === 'Tab') {
     e.preventDefault(); toggleSettings();
   }
@@ -1145,6 +1166,7 @@ function skipStage() {
   setState('clear');
 }
 document.getElementById('botRun').onclick = startBotRun;
+document.getElementById('pauseBtn').onclick = togglePause;
 document.getElementById('skipStage').onclick = skipStage;
 
 // QR
@@ -3831,7 +3853,7 @@ function drawVsResult(t, el, b, w, h) {
 
 function drawParticles() {
   for (const p of particles) {
-    p.vy += L.u * 0.0006; p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.life -= 0.006;
+    if (!pausedAt) { p.vy += L.u * 0.0006; p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.life -= 0.006; }
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
     ctx.globalAlpha = clamp(p.life, 0, 1); ctx.fillStyle = p.color;
     ctx.fillRect(-p.r, -p.r * 0.5, p.r * 2, p.r);
@@ -3845,7 +3867,7 @@ function drawParticles() {
 let lastT = now();
 // 한 장면에서 오류가 나도 다음 장면은 계속 그리도록 (오류 한 번에 화면이 멈추지 않게)
 function frame(t) {
-  try { frameBody(t); } catch (e) { console.error(e); }
+  try { frameBody(now()); } catch (e) { console.error(e); }
   requestAnimationFrame(frame);
 }
 function frameBody(t) {
@@ -3894,7 +3916,23 @@ function frameBody(t) {
   else if (state === 'result') drawResult(t);
   drawParticles();
   drawScreenFrame();
-  drawFitNote(t);
+  if (pausedAt) drawPause(performance.now());
+  drawFitNote(performance.now()); // 안내는 실제 시간 기준
+}
+
+// 일시정지 화면: 화면을 살짝 덮고 가운데 판에 안내 (판·글자는 테마 그대로)
+function drawPause(rt) {
+  const u = L.u;
+  dim(0.5);
+  const b = panel(u * 0.46, u * 0.24, { topMid: false });
+  const bw = u * 0.016, bh = u * 0.06, gx = u * 0.008, cy = b.y + u * 0.085;
+  ctx.fillStyle = C.ink;
+  rr(W / 2 - gx - bw, cy - bh / 2, bw, bh, bw * 0.3); ctx.fill();
+  rr(W / 2 + gx, cy - bh / 2, bw, bh, bw * 0.3); ctx.fill();
+  text('일시정지', W / 2, b.y + u * 0.155, u * 0.04, C.ink, 900);
+  ctx.globalAlpha = 0.55 + 0.45 * Math.sin(rt / 400);
+  text('P 또는 스페이스로 계속하기', W / 2, b.y + u * 0.205, u * 0.019, C.muted, 700);
+  ctx.globalAlpha = 1;
 }
 
 // 비율·크기를 바꾸는 동안: 그림 상자 테두리(점선) + 가운데 안내 → 송출 화면에서 잘림 여부를 바로 확인
