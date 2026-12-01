@@ -281,8 +281,21 @@ function peopleCount(ti) {
 // ---------------- 사운드 ----------------
 let AC = null;
 const soundEl = document.getElementById('sound');
+// 고령자 피드백: 효과음을 크게 → 모든 소리를 한 통로로 모아 키우고(MASTER_VOL),
+// 컴프레서로 눌러 주어 여러 소리가 겹쳐도 찢어지지 않게 함
+const MASTER_VOL = 2.6;
+let OUT = null;
 function audio() {
-  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (!AC) {
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      const g = AC.createGain(); g.gain.value = MASTER_VOL;
+      const comp = AC.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;
+      g.connect(comp).connect(AC.destination);
+      OUT = g;
+    } catch (e) {}
+  }
   if (AC && AC.state === 'suspended') AC.resume();
   return AC;
 }
@@ -294,7 +307,7 @@ function tone(freq, dur = 0.08, type = 'sine', vol = 0.18, when = 0) {
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(AC.destination);
+  o.connect(g).connect(OUT || AC.destination);
   o.start(t); o.stop(t + dur + 0.02);
 }
 // 실로폰 한 음: 맑은 기본음 + 실로폰 특유의 높은 배음(약 4배)이 짧게 섞이고, 채로 치는 딱 소리
@@ -305,11 +318,11 @@ function xylo(freq, when, dur) {
   tone(freq * 6.2, 0.03, 'square', 0.02, when);
 }
 const sfx = {
-  move: d => tone(P[d].note, 0.09, 'triangle', 0.2),
-  bump: () => { tone(110, 0.12, 'square', 0.08); tone(90, 0.1, 'sine', 0.15, 0.02); },
-  wrong: () => tone(220, 0.1, 'sawtooth', 0.05),
+  move: d => { tone(P[d].note, 0.16, 'triangle', 0.24); tone(P[d].note * 2, 0.08, 'sine', 0.08); },
+  bump: () => { tone(120, 0.18, 'square', 0.1); tone(90, 0.16, 'sine', 0.2, 0.02); },
+  wrong: () => { tone(220, 0.16, 'sawtooth', 0.07); tone(180, 0.16, 'sawtooth', 0.06, 0.12); },
   join: () => { tone(523, 0.08); tone(784, 0.12, 'sine', 0.18, 0.08); },
-  beep: hi => tone(hi ? 880 : 440, hi ? 0.25 : 0.12, 'sine', 0.2),
+  beep: hi => tone(hi ? 880 : 523, hi ? 0.45 : 0.22, 'triangle', 0.26),
   // 스테이지 클리어: 전국노래자랑 합격 실로폰 "딩동댕동댕~" (영상에서 잰 음정: 미4 · 라4 · 도#5 · 미5 · 라5, 약 0.48초 간격, 마지막 음은 길게)
   clear: () => [329.63, 440, 554.37, 659.26, 880].forEach((f, i) => xylo(f, i * 0.3, i === 4 ? 1.4 : 0.5)),
   star: () => [880, 1175, 1568].forEach((f, i) => tone(f, 0.12, 'triangle', 0.2, i * 0.06)),
@@ -324,6 +337,8 @@ const sfx = {
   slide: () => { tone(1500, 0.28, 'sine', 0.06); tone(1900, 0.22, 'sine', 0.04, 0.06); },
   poke: () => { tone(1200, 0.05, 'square', 0.06); tone(1500, 0.05, 'square', 0.06, 0.07); },
   dash: i => tone(500 + i * 90, 0.05, 'triangle', 0.12),
+  // 내 차례 알림: 그 방향 음으로 '띵-동' (화면의 큰 화살표와 같이 나옴)
+  turn: d => { tone(P[d].note * 2, 0.18, 'sine', 0.2); tone(P[d].note * 1.5, 0.26, 'sine', 0.2, 0.16); },
   win: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, 0.2, 'triangle', 0.2, i * 0.11)),
 };
 addEventListener('pointerdown', audio);
@@ -808,7 +823,7 @@ function handleSwipe(slot, dir, kind) {
   }
   if (state === 'play' && isFrozenChar(char, now())) { card.shake = 1; return; } // ❄ 얼어 있는 동안은 입력 무시
   if (state === 'play') {
-    if (dir === slot) { card.pulse = 1; queue.length < 3 && queue.push(slot); }
+    if (dir === slot) { card.pulse = 1; queue.length < 3 && queue.push(slot); if (waitHuman && waitHuman.dir === slot) waitHuman = null; } // 움직였으면 다음 알림은 다시 0.7초 뒤
     else { card.wrong = 1; card.shake = 1; stats[slot] && stats[slot].wrong++; sfx.wrong(); }
   } else if (state === 'lobby') {
     card.pulse = 1;
@@ -1303,8 +1318,9 @@ function layout() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const u = Math.min(W, H);
   const pad = u * (C.padK || 0.025); // 세 테마 모두 같은 배치 (청사초롱 테두리는 이 여백 안에 얇게)
-  const tbW = clamp(u * 0.34, 180, 520), tbH = clamp(u * 0.085, 48, 120);
-  const sW = clamp(u * 0.13, 80, 200), sH = clamp(u * 0.22, 120, 300);
+  // 고령자 피드백: 방향 칸을 큼직하게
+  const tbW = clamp(u * 0.38, 200, 580), tbH = clamp(u * 0.1, 56, 140);
+  const sW = clamp(u * 0.15, 92, 230), sH = clamp(u * 0.26, 140, 340);
   L = { u, pad, tbW, tbH, sW, sH };
   const side = pad * 2 + sW;
   L.card = {
@@ -1318,8 +1334,8 @@ function layout() {
   // 칸을 조금 작게(특히 옆 칸을 좁게) 해서 미로 폭을 최대한 확보
   L.square = W / H < 1.3;
   if (L.square) {
-    const tW = clamp(u * 0.3, 160, 460), tH = clamp(u * 0.075, 44, 104);
-    const s2W = clamp(u * 0.105, 66, 160), s2H = clamp(u * 0.2, 110, 270);
+    const tW = clamp(u * 0.34, 180, 520), tH = clamp(u * 0.088, 50, 122);
+    const s2W = clamp(u * 0.12, 74, 180), s2H = clamp(u * 0.23, 126, 310);
     const pd = pad * 0.7; // 옆 칸과 미로 사이 간격도 살짝 좁힘
     L.card.up = { x: W / 2 - tW / 2, y: pad, w: tW, h: tH, vertical: false };
     L.card.down = { x: W / 2 - tW / 2, y: H - pad - tH, w: tW, h: tH, vertical: false };
@@ -2940,19 +2956,19 @@ function drawCard(d, t) {
   if (b.vertical) {
     const s = b.w;
     arrowText(p.arrow, 0, y + b.h * 0.28, s * 0.42, arrowC);
-    text(p.label, 0, y + b.h * 0.58, s * 0.22, fg, 800);
-    if (status === '도우미' && bot) textBot('', ' 도우미', 0, y + b.h * 0.8, s * 0.17, sub, 700, 'center');
-    else text(status, 0, y + b.h * 0.8, s * (myTurn ? 0.2 : 0.17), myTurn ? (joined ? fg : p.color) : sub, myTurn ? 900 : 700);
+    text(p.label, 0, y + b.h * 0.58, s * 0.25, fg, 800);
+    if (status === '도우미' && bot) textBot('', ' 도우미', 0, y + b.h * 0.8, s * 0.2, sub, 700, 'center');
+    else text(status, 0, y + b.h * 0.8, s * (myTurn ? 0.24 : 0.2), myTurn ? (joined ? fg : p.color) : sub, myTurn ? 900 : 700);
   } else {
     // 화살표 + 글자 묶음을 카드 가운데에 (테마 글꼴 폭이 달라도 항상 가운데)
     const s = b.h, aw = s * 0.5, gap = s * 0.22;
-    ctx.font = `800 ${s * 0.32}px ${FONT}`; const lw = ctx.measureText(p.label).width;
-    ctx.font = `700 ${s * 0.24}px ${FONT}`; const sw = ctx.measureText(status).width + (bot && status === '도우미' ? s * 0.26 : 0);
+    ctx.font = `800 ${s * 0.34}px ${FONT}`; const lw = ctx.measureText(p.label).width;
+    ctx.font = `700 ${s * 0.27}px ${FONT}`; const sw = ctx.measureText(status).width + (bot && status === '도우미' ? s * 0.26 : 0);
     const gw = Math.min(b.w - s * 0.4, aw + gap + Math.max(lw, sw)), gx = -gw / 2;
     arrowText(p.arrow, gx + aw / 2, 0, s * 0.6, arrowC);
-    text(p.label, gx + aw + gap, -s * 0.13, s * 0.32, fg, 800, 'left');
-    if (status === '도우미' && bot) textBot('', ' 도우미', gx + aw + gap, s * 0.23, s * 0.24, sub, 700, 'left');
-    else text(status, gx + aw + gap, s * 0.23, s * 0.24, myTurn ? (joined ? fg : p.color) : sub, myTurn ? 900 : 700, 'left');
+    text(p.label, gx + aw + gap, -s * 0.14, s * 0.34, fg, 800, 'left');
+    if (status === '도우미' && bot) textBot('', ' 도우미', gx + aw + gap, s * 0.24, s * 0.27, sub, 700, 'left');
+    else text(status, gx + aw + gap, s * 0.24, s * 0.27, myTurn ? (joined ? fg : p.color) : sub, myTurn ? 900 : 700, 'left');
   }
   ctx.restore();
 }
@@ -3527,7 +3543,7 @@ function drawLobby(t) {
   y += u * 0.075;
   const steps = vs
     ? ['폰 카메라로 QR을 찍어요', match === 'vs2' ? '팀 고르고 방향 2개 (세로+가로)' : '팀 고르고 방향 하나 고르기', `"지금 시작" 누르기 (${match === 'vs2' ? 4 : 8}명이면 자동)`]
-    : ['QR을 찍고 내 방향 하나 고르기', '폰의 "지금 시작" (4명이면 자동)', '📳 내 방향일 때 폰을 흔들면 한 칸!'];
+    : ['폰으로 QR 찍고 내 방향 고르기', '폰의 "지금 시작" 누르기', '📳 내 화살표가 뜨면 폰을 흔들어요!'];
   steps.forEach((s, i) => {
     if (C.neon) {
       const cx = tx + u * 0.018, col = P[DIRS[i]].color;
@@ -3542,7 +3558,7 @@ function drawLobby(t) {
     }
     const key = !vs && i === 2; // 핵심 규칙(흔들기)은 굵고 크게
     // 글꼴마다 폭이 달라서, 판 오른쪽 테두리를 넘으면 글자 크기를 줄여 맞춤
-    let fs0 = u * (key ? 0.03 : 0.026);
+    let fs0 = u * (key ? 0.034 : 0.03);
     ctx.font = `${key ? 900 : 700} ${fs0}px ${FONT}`;
     const room = b.x + b.w - u * 0.05 - (tx + u * 0.05), tw = ctx.measureText(s).width;
     if (tw > room) fs0 *= room / tw;
@@ -3551,7 +3567,7 @@ function drawLobby(t) {
       shakePhoneIcon(tx + u * 0.05 + is / 2, y, is, P[DIRS[i]].color);
       text(rest, tx + u * 0.05 + is + fs0 * 0.3, y, fs0, key ? P[DIRS[i]].color : C.ink, key ? 900 : 700, 'left');
     } else text(s, tx + u * 0.05, y, fs0, key ? P[DIRS[i]].color : C.ink, key ? 900 : 700, 'left');
-    y += u * 0.06;
+    y += u * 0.066;
   });
   y += u * 0.02;
   const n = joinedCount(), total = slotTotal();
@@ -3659,6 +3675,31 @@ function drawCountdown(t) {
   }
 }
 let lastBeep = null;
+// 고령자 피드백(직관적으로): 사람 차례인데 0.7초 넘게 멈춰 있으면 캐릭터 옆에 그 방향 색의 큰 화살표가
+// 갈 쪽을 가리키며 통통 튐 + '띵-동' 알림음 (방향 칸의 '지금 흔들어요!'와 같은 때)
+function drawTurnHint(t, g) {
+  if (state !== 'play' || char.net || !waitHuman || t - waitHuman.since < 700) return;
+  if (char.t0 && t - char.t0 < (char.dur || MOVE_MS)) return;
+  const d = waitHuman.dir, p = P[d], { cs, ox, oy } = g;
+  const key = curTeam + d + waitHuman.since;
+  if (turnHintKey[curTeam] !== key) { turnHintKey[curTeam] = key; sfx.turn(d); }
+  const bob = Math.sin((t - waitHuman.since) / 140) * cs * 0.12;
+  const dist = cs * 1.0 + bob, s = cs * 0.78;
+  const cx = ox + (char.x + 0.5) * cs + p.dx * dist, cy = oy + (char.y + 0.5) * cs + p.dy * dist;
+  const ang = Math.atan2(p.dy, p.dx);
+  const appear = Math.min(1, (t - waitHuman.since - 700) / 200);
+  ctx.save();
+  ctx.translate(cx, cy); ctx.rotate(ang); ctx.scale(appear, appear);
+  ctx.beginPath(); // 굵은 화살표 (몸통 + 머리)
+  ctx.moveTo(s * 0.55, 0); ctx.lineTo(0, -s * 0.5); ctx.lineTo(0, -s * 0.2); ctx.lineTo(-s * 0.5, -s * 0.2);
+  ctx.lineTo(-s * 0.5, s * 0.2); ctx.lineTo(0, s * 0.2); ctx.lineTo(0, s * 0.5); ctx.closePath();
+  ctx.lineJoin = 'round';
+  if (C.neon) { ctx.shadowColor = p.color; ctx.shadowBlur = cs * 0.35; }
+  ctx.fillStyle = p.color; ctx.fill();
+  ctx.shadowBlur = 0; ctx.lineWidth = Math.max(2, cs * 0.06); ctx.strokeStyle = C.dark ? '#FFFFFF' : C.ink; ctx.stroke();
+  ctx.restore();
+}
+const turnHintKey = {};
 
 function drawClear(t) {
   const el = t - stateT, u = L.u;
@@ -3845,6 +3886,7 @@ function frameBody(t) {
     drawNetCell(t, g);
     drawItems(t, g);
     drawChar(t, g);
+    drawTurnHint(t, g);
     drawNetTrap(t, g);
     drawPopups(t, g);
     if (vsOn() && state === 'play') drawTeamEffects(t, g);
