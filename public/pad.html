@@ -7,7 +7,7 @@
 <title>미로 조작기</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;700&family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
   :root { --bg:#EFE6D2; --ink:#1E1B18; --muted:#5E564B; --c:#1E1B18; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; }
@@ -148,42 +148,6 @@
   html[data-theme="neon"] #poked { background:rgba(2,7,17,.94); color:#EAF2FF; }
   html[data-theme="neon"] #offline { background:#0B1330; border:1px solid #FF6B7A; }
 
-  /* ---------- 자연 테마: 숲속 산울타리 미로 — 짙은 숲 바탕 + 양피지 판 + 짙은 울타리 초록 테두리 + 꽃 빛깔 방향 ---------- */
-  html[data-theme="nature"] { --bg:#13210E; --ink:#1F2A14; --muted:#4F5A3F; --linen:#F4EBD3; --hedge:#2A4219; }
-  html[data-theme="nature"] body { background:radial-gradient(ellipse at 50% 40%, #2D4A1F 0%, #13210E 70%); font-family:"Gowun Batang","Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",serif; }
-  html[data-theme="nature"] ::selection { background:#F0B02C; color:var(--ink); }
-  html[data-theme="nature"] #choose { background:transparent; }
-  html[data-theme="nature"] #choose h1, html[data-theme="nature"] #pad .guide, html[data-theme="nature"] #startBtn, html[data-theme="nature"] .pick {
-    font-family:"Gowun Batang",serif; font-weight:700; }
-  html[data-theme="nature"] #choose h1 { color:#F4EBD3; font-size:30px; text-shadow:0 2px 0 rgba(0,0,0,.4); }
-  html[data-theme="nature"] #choose p, html[data-theme="nature"] .center { color:#D9CFB2; }
-  html[data-theme="nature"] .p-up { --pc:#D9475E; --pi:#FFFFFF; } html[data-theme="nature"] .p-left { --pc:#8B5CC8; --pi:#FFFFFF; }
-  html[data-theme="nature"] .p-right { --pc:#F0B02C; --pi:#3A2A05; } html[data-theme="nature"] .p-down { --pc:#2F86C8; --pi:#FFFFFF; }
-  html[data-theme="nature"] .pick { background:var(--linen) !important; color:var(--pc); border-radius:18px; font-size:18px;
-    box-shadow:inset 0 0 0 3px var(--hedge), 4px 6px 0 rgba(28,40,14,.25); }
-  html[data-theme="nature"] .pick:active { transform:translateY(3px); box-shadow:inset 0 0 0 3px var(--hedge), 2px 3px 0 rgba(28,40,14,.25); }
-  html[data-theme="nature"] .pick.sel { color:var(--pi); }
-  html[data-theme="nature"] .pick.taken { background:#C9C2AC !important; color:#6B6552 !important; box-shadow:inset 0 0 0 2px #8E876F !important; }
-  html[data-theme="nature"] #matchSel, html[data-theme="nature"] #teamSel { background:rgba(244,235,211,.92); box-shadow:inset 0 0 0 2px var(--hedge); border-radius:999px; }
-  html[data-theme="nature"] #matchSel button, html[data-theme="nature"] #teamSel button { border-radius:999px; }
-  html[data-theme="nature"] #matchSel button.sel { background:var(--hedge); color:var(--linen); }
-  html[data-theme="nature"] #pad { color:var(--pi); }
-  html[data-theme="nature"] #bigArrow { text-shadow:0 5px 0 rgba(0,0,0,.18); }
-  html[data-theme="nature"] #pad .status { background:var(--linen); color:var(--ink); border:2px solid var(--hedge); }
-  html[data-theme="nature"] #startBtn, html[data-theme="nature"] #motionBtn { background:var(--linen); color:var(--ink); border:3px solid var(--hedge); border-radius:999px; box-shadow:0 5px 0 rgba(28,40,14,.3); }
-  html[data-theme="nature"] #startBtn:active { transform:translateY(3px); box-shadow:0 2px 0 rgba(28,40,14,.3); }
-  html[data-theme="nature"] #startBtn small { color:var(--muted); font-family:"Gowun Batang",serif; }
-  html[data-theme="nature"] #modeSel { background:var(--linen); border:2px solid var(--hedge); }
-  html[data-theme="nature"] #modeSel button { color:var(--ink); }
-  html[data-theme="nature"] #modeSel button.sel, html[data-theme="nature"] #themeSel button.sel { background:var(--hedge); color:var(--linen); box-shadow:none; }
-  html[data-theme="nature"] #modeHint, html[data-theme="nature"] #pokeRow .lbl { opacity:1; }
-  html[data-theme="nature"] #themeSel button, html[data-theme="nature"] #change { background:var(--linen); color:var(--ink); border:2px solid var(--hedge); }
-  html[data-theme="nature"] .pk { background:var(--linen); border:2px solid var(--hedge); }
-  html[data-theme="nature"] #meter { background:var(--linen); border:2px solid var(--hedge); }
-  html[data-theme="nature"] #meterFill { background:var(--hedge); }
-  html[data-theme="nature"] #poked { background:rgba(244,235,211,.96); color:var(--ink); }
-  html[data-theme="nature"] #poked small { color:var(--muted); }
-  html[data-theme="nature"] #offline { background:var(--linen); color:var(--ink); border:2px solid #C8372D; }
 
   /* ---------- 크림 테마: 인쇄된 보드게임 (미색 종이 + 먹 테두리, 그림자 없음) ---------- */
   html[data-theme="classic"] { --bg:#EFE6D2; --ink:#1E1B18; --muted:#5E564B; --paper:#F8F2E4; }
@@ -259,7 +223,7 @@
     <button id="motionBtn">📳 흔들기 켜기</button>
     <div id="modeSel"><button data-mode="normal">일반전</button><button data-mode="item">🎁 아이템전</button></div>
     <div id="modeHint"></div>
-    <div id="themeSel"><span>테마</span><button data-theme="classic">크림</button><button data-theme="neon">네온</button><button data-theme="nature">자연</button></div>
+    <div id="themeSel"><span>테마</span><button data-theme="classic">크림</button><button data-theme="neon">네온</button></div>
     <button id="startBtn">지금 시작<small id="startSub"></small></button>
     <button id="change">방향 바꾸기</button>
   </div>
@@ -303,17 +267,16 @@ const matchKeys = () => match === 'coop' ? ['up','right','down','left'] : ['A','
 let slots = {};
 let phase = 'lobby';
 let mode = 'normal'; // 'normal' 일반전 | 'item' 아이템전
-let theme = 'classic'; // 'classic' 크림 | 'neon' 네온 | 'nature' 자연 — 게임 화면·다른 폰과 함께 바뀜
+let theme = 'classic'; // 'classic' 크림 | 'neon' 네온 — 게임 화면·다른 폰과 함께 바뀜
 const THEME_COLOR = {
   classic: { up:'#FF4F7B', right:'#FFC21A', down:'#12A06A', left:'#2D6BFF' }, // 리소 인쇄 잉크
   neon:  { up:'#FF8FB7', right:'#F2B33A', down:'#4CF0C4', left:'#A77BFF' },
-  nature: { up:'#D9475E', right:'#F0B02C', down:'#2F86C8', left:'#8B5CC8' }, // 자연: 장미·해바라기·물빛·라벤더
 };
 // 크림 테마: 방향 색 화면 위 글자색 (노랑·분홍·초록은 먹색, 파랑은 종이색)
 const CLASSIC_INK = { up:'#1E1B18', right:'#1E1B18', down:'#1E1B18', left:'#FBF7EE' };
 // 테마별 방향 색 화면 위 글자색 (없으면 흰색)
-const DIR_INK = { classic: CLASSIC_INK, nature: { up:'#FFFFFF', right:'#3A2A05', down:'#FFFFFF', left:'#FFFFFF' } };
-const THEME_BAR = { classic:'#1E1B18', neon:'#020711', nature:'#13210E' };
+const DIR_INK = { classic: CLASSIC_INK };
+const THEME_BAR = { classic:'#1E1B18', neon:'#020711' };
 const dirColor = d => (THEME_COLOR[theme] || {})[d] || INFO[d].color;
 function applyTheme(t) {
   theme = THEME_BAR[t] ? t : 'classic';

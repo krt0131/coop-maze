@@ -27,8 +27,8 @@ const VERT = ['up', 'down'], HORI = ['left', 'right'];
 const lastSeen = new Map(); // pid -> time
 let phase = 'lobby'; // 게임 화면이 알려주는 현재 단계 (폰 표시용)
 let mode = 'normal'; // 'normal' 일반전 | 'item' 아이템전 — 폰(참가자)이 대기/결과 화면에서 고름
-let theme = 'classic'; // 화면 테마: 'classic' 크림 | 'neon' 네온 | 'nature' 자연 (폰·게임 화면 어디서든 바꿈)
-const THEMES = ['classic', 'neon', 'nature'];
+let theme = 'classic'; // 화면 테마: 'classic' 크림 | 'neon' 네온 (폰·게임 화면 어디서든 바꿈)
+const THEMES = ['classic', 'neon'];
 // 그물 덫에 걸렸는지 (게임 화면이 알려줌 → 폰이 '흔들어요!' 화면으로). 팀마다 따로 ('' = 협동)
 const nets = {};
 const netFor = team => nets[team] || { on: false, fill: 0, need: 20 };
@@ -320,7 +320,7 @@ const server = http.createServer((req, res) => {
         if (pid) lastSeen.set(pid, Date.now());
         if (!keysOf(pid).length && !isLocalAdmin(req)) return json(res, 200, { ok: false, reason: 'noslot', theme });
         if (!THEMES.includes(m.theme)) return json(res, 400, { ok: false });
-        if (theme !== m.theme) { theme = m.theme; console.log(`[테마] ${{ classic: '크림', neon: '네온', nature: '자연' }[theme]}`); broadcast(slotsMsg()); }
+        if (theme !== m.theme) { theme = m.theme; console.log(`[테마] ${{ classic: '크림', neon: '네온' }[theme]}`); broadcast(slotsMsg()); }
         return json(res, 200, { ok: true, theme });
       }
 

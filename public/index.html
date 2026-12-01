@@ -7,7 +7,7 @@
 <!-- 네온 테마 글꼴 (인터넷이 없으면 기본 글꼴로 표시됨) -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;700&family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
   :root { --bg:#EFE6D2; --ink:#1E1B18; --panel:#F8F2E4; --muted:#5E564B; }
   * { box-sizing:border-box; }
@@ -64,22 +64,6 @@
   html[data-theme="neon"] #settings #closeSettings { background:#141D40; color:#EAF2FF; }
   html[data-theme="neon"] #settings select { background:#141D40; color:#EAF2FF; border:1px solid #58D5F2; }
   html[data-theme="neon"] #settings .hint { color:#8FA3C8; }
-  /* 자연 테마: 숲속 산울타리 미로 — 짙은 숲 바탕 + 양피지 판 + 짙은 울타리 초록 테두리 */
-  html[data-theme="nature"] body { background:#13210E; color:#1F2A14; }
-  html[data-theme="nature"] ::selection { background:#F0B02C; color:#1F2A14; }
-  html[data-theme="nature"] #settings { background:#F4EBD3; color:#1F2A14; border:3px solid #2A4219; border-radius:14px;
-    box-shadow:6px 9px 28px rgba(0,0,0,.5); font-family:"Gowun Batang","Pretendard","Noto Sans KR","Malgun Gothic",serif; }
-  html[data-theme="nature"] #settings h3 { font-family:"Gowun Batang",serif; font-weight:700; font-size:22px; color:#1C3115; }
-  html[data-theme="nature"] #settings button { background:#2A4219; color:#F4EBD3; border-radius:999px; }
-  html[data-theme="nature"] #settings button:hover { background:#1C3115; }
-  html[data-theme="nature"] #settings select { background:#FFFFFF; color:#1F2A14; border:1.5px solid #2A4219; border-radius:8px; }
-  html[data-theme="nature"] #settings #closeSettings { background:transparent; color:#1F2A14; border:1.5px solid #2A4219; }
-  html[data-theme="nature"] #settings #closeSettings:hover { background:#E4DCC6; }
-  html[data-theme="nature"] #settings button:focus-visible, html[data-theme="nature"] #settings select:focus-visible,
-  html[data-theme="nature"] #gear:focus-visible { outline:3px solid #F0B02C; outline-offset:2px; }
-  html[data-theme="nature"] #settings input[type=checkbox] { accent-color:#2A4219; }
-  html[data-theme="nature"] #settings .hint { color:#526348; }
-  html[data-theme="nature"] #gear { color:#E9DFC2; }
   html[data-theme="neon"] #gear { color:#58D5F2; }
 </style>
 </head>
@@ -96,7 +80,7 @@
   </div>
   <label>QR 주소 <select id="ipSel"></select></label>
   <div class="hint">'인터넷'은 Wi-Fi 없이 LTE/5G로도 접속돼요 (PC에 인터넷 필요). 인터넷이 안 되는 곳에서는 '같은 Wi-Fi'를 고르고 폰을 PC와 같은 Wi-Fi에 연결하세요.</div>
-  <label>테마 <select id="themeSel"><option value="classic">크림 (기본)</option><option value="neon">네온 회로</option><option value="nature">자연</option></select></label>
+  <label>테마 <select id="themeSel"><option value="classic">크림 (기본)</option><option value="neon">네온 회로</option></select></label>
   <div class="hint">T 키로도 바꿀 수 있어요 · 참가자 폰에서 바꿔도 함께 바뀌어요</div>
   <label>게임 방식 <select id="modeSel"><option value="normal">일반전</option><option value="item">아이템전</option></select></label>
   <div class="hint" id="modeHint">M 키로도 바꿀 수 있어요 · 대기·결과 화면에서만 바뀌어요</div>

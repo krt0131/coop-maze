@@ -70,28 +70,13 @@ const THEMES = {
     iceFill: '#C9ECFF', startMark: 'rgba(88,213,242,.14)', popupStroke: '#020711',
     danger: '#FF6B7A', record: '#FFB347', emptyCard: 'rgba(11,19,48,.6)',
   },
-  nature: {
-    // 자연: 게임 지도처럼 내려다본 숲속 산울타리 미로. 이끼 낀 풀밭 길 + 짙은 울타리 + 따뜻한 등불
-    // 방향 색은 꽃 빛깔(장미·해바라기·물빛·라벤더), 판은 양피지 + 짙은 울타리 초록 테두리
-    label: '자연', nature: true, dark: false, padK: 0.025,
-    font: '"Gowun Batang","Pretendard","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif',
-    dirs: { up: '#D9475E', right: '#F0B02C', down: '#2F86C8', left: '#8B5CC8' },
-    dirInk: { up: '#FFFFFF', right: '#3A2A05', down: '#FFFFFF', left: '#FFFFFF' },
-    bg: '#13210E', ink: '#1F2A14', muted: '#4F5A3F', floor: '#4B5A29', line: '#D3C6A2',
-    wall: '#1C3115', wallShade: '#050A03', exit: '#F0B02C', exitInk: '#3A2A05', panel: '#EDD9AE', cardLine: '#2A4219',
-    shadowRGB: '5,10,3', dimRGB: '10,16,8', good: '#2E7D32', track: '#E2D6B6',
-    frozenFill: '#E4F1FB', frozenTrack: '#C4DDF2', chipBg: '#F0B02C', chipInk: '#3A2A05',
-    charFill: '#FFFFFF', charLine: '#22331A', charEye: '#22331A', badgeFill: '#F4EBD3',
-    iceFill: 'rgba(190,225,245,.55)', startMark: 'rgba(255,230,160,.14)', popupStroke: '#1F2A14',
-    danger: '#C8372D', record: '#D9475E', emptyCard: 'rgba(244,235,211,.78)', wallInk: '#F4EBD3',
-  },
 };
 const C = {};
 let themeName = 'classic';
 function applyTheme(name) {
   if (!THEMES[name]) name = 'classic';
   themeName = name;
-  for (const k of Object.keys(C)) delete C[k]; // 이전 테마에만 있던 값(nature·print 등)이 남지 않게
+  for (const k of Object.keys(C)) delete C[k]; // 이전 테마에만 있던 값(print 등)이 남지 않게
   Object.assign(C, THEMES[name]);
   FONT = C.font;
   for (const d of DIRS) P[d].color = C.dirs[d];
@@ -138,9 +123,8 @@ let FONT = THEMES.classic.font;
 const DEFAULT_THEME = /.vercel.app$/.test(location.hostname) ? 'neon' : 'classic';
 try { applyTheme(localStorage.getItem('maze-theme') || DEFAULT_THEME); } catch (e) { applyTheme(DEFAULT_THEME); }
 // 캔버스는 웹 글꼴을 스스로 불러오지 않아서, 크림 테마 제목 글꼴(도현)을 미리 받아 둠
-// 자연 테마 글꼴(고운바탕, 양피지와 어울리는 바탕체)도 같은 이유로 미리 받아 둠
 if (document.fonts) {
-  Promise.all(['400 32px "Do Hyeon"', '400 32px "Gowun Batang"', '700 32px "Gowun Batang"'].map(f => document.fonts.load(f, '가A')))
+  Promise.all(['400 32px "Do Hyeon"'].map(f => document.fonts.load(f, '가A')))
     .then(() => { mazeCache = null; }).catch(() => {});
 }
 
@@ -1517,7 +1501,6 @@ function paperBackground() {
   ctx.drawImage(bgCache.cv, 0, 0, W, H);
 }
 function drawBackground(t) {
-  if (C.nature) return natureBackground();
   if (C.print) return paperBackground();
   if (!C.neon) { ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H); return; }
   const key = `${W}x${H}|${DPR}`;
@@ -1589,260 +1572,9 @@ function drawBackground(t) {
   pulses = pulses.filter(p => !p.done);
 }
 
-// ---------------- 자연 테마 (숲속 산울타리 미로) ----------------
-// 게임 지도처럼 위에서 내려다본 숲속 미로: 빽빽한 숲에 둘러싸인 풀밭 길 + 가운데로 밟혀 난 흙길 +
-// 작은 잎이 촘촘한 산울타리(둘레 바닥에 짙은 그늘) + 울타리 끝마다 등불 + 가운데는 밝고 가장자리는 어두운 조명.
-// 질감(잎·풀·흙)은 타일을 한 번 만들어 패턴으로 채움 → 큰 동그라미를 흩뿌린 것보다 훨씬 촘촘하고 자연스러움
 // 화면 테두리 장식 자리 (지금 테마들은 쓰지 않음, 그리기 순서는 그대로 둠)
 function drawScreenFrame() {}
 function drawFrameCorners() {}
-const HEDGE_PAL = ['#0F1C0B', '#162812', '#1F3517', '#29441D', '#345423', '#41662B', '#527A35'];
-const CANOPY_PAL = ['#0B150A', '#11200E', '#182C13', '#203819', '#2A471F', '#365726'];
-
-// 질감 타일 (화면 배율 DPR까지 반영해 선명하게). key마다 한 번만 만듦
-const texCache = {};
-function texTile(key, size, draw) {
-  const k = `${key}|${DPR}`;
-  if (texCache[k]) return texCache[k];
-  const c = document.createElement('canvas'); c.width = c.height = Math.round(size * DPR);
-  const g = c.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
-  draw(g, size);
-  const pat = g.createPattern(c, 'repeat');
-  pat.setTransform(new DOMMatrix().scale(1 / DPR)); // 그리는 쪽 ctx도 DPR배라서 되돌림
-  return (texCache[k] = pat);
-}
-// 잎 타일: 작은 잎(가늘고 긴 타원)을 어두운 것부터 밝은 것 순으로 빽빽하게 겹침. 이음매가 안 보이게 가장자리는 반대편에도 찍음
-function leafTile(key, pal, size = 140, n = 2600, leaf = 2.4) {
-  return texTile(key, size, (g, S) => {
-    let sd = key.length * 977 + 13; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647;
-    g.fillStyle = pal[0]; g.fillRect(0, 0, S, S);
-    for (let i = 0; i < n; i++) {
-      const t = i / n, ci = Math.min(pal.length - 1, Math.floor(t * (pal.length - 1) + R() * 1.6));
-      const x = R() * S, y = R() * S, rx = leaf * (0.6 + R() * 0.8), ry = rx * (0.35 + R() * 0.25), a = R() * Math.PI;
-      g.fillStyle = pal[ci]; g.globalAlpha = 0.65 + R() * 0.35;
-      for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) {
-        if (ox && Math.abs(x + ox - S / 2) > S / 2 + rx * 2) continue;
-        if (oy && Math.abs(y + oy - S / 2) > S / 2 + rx * 2) continue;
-        g.beginPath(); g.ellipse(x + ox, y + oy, rx, ry, a, 0, Math.PI * 2); g.fill();
-      }
-    }
-    g.globalAlpha = 1;
-  });
-}
-// 풀밭 타일: 얼룩진 큰 반점 + 가는 풀잎
-function grassTile() {
-  return texTile('grass', 180, (g, S) => {
-    let sd = 4401; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647;
-    g.fillStyle = '#66763A'; g.fillRect(0, 0, S, S);
-    for (let i = 0; i < 70; i++) {
-      const x = R() * S, y = R() * S, r = 8 + R() * 22, light = R() < 0.5;
-      const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, light ? 'rgba(150,160,80,.3)' : 'rgba(40,50,18,.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr;
-      for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S], [S, S], [-S, -S], [S, -S], [-S, S]]) { g.beginPath(); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); g.fill(); }
-    }
-    g.lineCap = 'round';
-    for (let i = 0; i < 1400; i++) {
-      const x = R() * S, y = R() * S, l = 1.5 + R() * 3, a = -Math.PI / 2 + (R() - 0.5) * 0.9;
-      g.strokeStyle = R() < 0.5 ? `rgba(18,28,8,${0.35 + R() * 0.3})` : `rgba(${120 + R() * 40},${135 + R() * 40},${60 + R() * 20},${0.18 + R() * 0.22})`;
-      g.lineWidth = 0.6 + R() * 0.6;
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
-    }
-  });
-}
-// 흙길 타일: 마른 흙 + 잔돌 + 풀 조금
-function dirtTile() {
-  return texTile('dirt', 150, (g, S) => {
-    let sd = 9127; const R = () => (sd = sd * 16807 % 2147483647) / 2147483647;
-    g.fillStyle = '#94804E'; g.fillRect(0, 0, S, S);
-    for (let i = 0; i < 50; i++) {
-      const x = R() * S, y = R() * S, r = 6 + R() * 16;
-      const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, R() < 0.5 ? 'rgba(150,128,80,.3)' : 'rgba(45,38,18,.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-    }
-    for (let i = 0; i < 900; i++) {
-      const s = 0.6 + R() * 1.6;
-      g.fillStyle = R() < 0.6 ? `rgba(40,32,15,${0.3 + R() * 0.3})` : `rgba(185,165,115,${0.25 + R() * 0.3})`;
-      g.fillRect(R() * S, R() * S, s, s);
-    }
-  });
-}
-
-// 나무 꼭대기 하나: 잎 질감 원 + 둥근 명암(왼쪽 위 밝고 오른쪽 아래 어둡게) + 바닥 그림자
-function canopy(x, y, r, pat, shade = 1) {
-  ctx.save();
-  blurOn(ctx, Math.max(2, r * 0.18), 'rgba(0,0,0,.6)');
-  ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); ctx.ellipse(x + r * 0.22, y + r * 0.28, r * 1.02, r * 0.96, 0, 0, Math.PI * 2); ctx.fill();
-  blurOff(ctx);
-  ctx.fillStyle = pat; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.05);
-  g.addColorStop(0, `rgba(150,190,90,${0.16 * shade})`); g.addColorStop(0.55, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${0.55 * shade})`);
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
-// 숲 배경: 화면 전체를 겹겹이 나무 꼭대기로
-function natureBackground() {
-  const key = `nature|${W}x${H}|${DPR}`;
-  if (!bgCache || bgCache.key !== key) bgCache = { key, cv: offscreen(() => {
-    const u = Math.min(W, H), R = rand(7302);
-    const deep = leafTile('canopyDeep', CANOPY_PAL.slice(0, 4), 160, 2400, 3);
-    const leaf = leafTile('canopy', CANOPY_PAL, 160, 2600, 3.2);
-    ctx.fillStyle = deep; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, W, H);
-    // 큰 나무부터 작은 나무 순으로 (나중 것이 위에 겹침)
-    const area = (W * H) / (1280 * 800);
-    for (const [k, n] of [[0.11, 26], [0.085, 40], [0.065, 55]]) {
-      for (let i = 0; i < n * area; i++) canopy(R() * W, R() * H, u * k * (0.7 + R() * 0.5), leaf, 1);
-    }
-    // 가장자리로 갈수록 더 어둡게
-    const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.5)');
-    ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
-  }) };
-  ctx.drawImage(bgCache.cv, 0, 0, W, H);
-}
-
-// 숲속 산울타리 미로판
-function natureMazeLayer(cs, ox, oy, mw, mh) {
-  const inside = (x, y) => y >= 0 && y < maze.rows && x >= 0 && x < maze.cols;
-  const isWall = (x, y) => inside(x, y) && maze.grid[y][x] === '#';
-  const isFloor = (x, y) => inside(x, y) && maze.grid[y][x] !== '#';
-  const cx = x => ox + (x + 0.5) * cs, cy = y => oy + (y + 0.5) * cs;
-  const m = cs * 0.6; // 울타리 바깥 풀밭 테두리
-  const linkPath = (g, test) => {
-    g.beginPath();
-    for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) {
-      if (!test(x, y)) continue;
-      g.moveTo(cx(x), cy(y)); g.lineTo(cx(x) + 0.01, cy(y));
-      if (test(x + 1, y)) { g.moveTo(cx(x), cy(y)); g.lineTo(cx(x + 1), cy(y)); }
-      if (test(x, y + 1)) { g.moveTo(cx(x), cy(y)); g.lineTo(cx(x), cy(y + 1)); }
-    }
-  };
-  // 1) 풀밭 (숲과의 경계는 흐리게 번짐)
-  ctx.save();
-  blurOn(ctx, Math.max(3, cs * 0.3), '#2E3A18');
-  rr(ox - m, oy - m, mw + m * 2, mh + m * 2, cs * 0.35); ctx.fillStyle = '#2E3A18'; ctx.fill();
-  blurOff(ctx);
-  rr(ox - m * 0.75, oy - m * 0.75, mw + m * 1.5, mh + m * 1.5, cs * 0.25); ctx.fillStyle = grassTile(); ctx.fill();
-  ctx.clip();
-  // 2) 밟혀 난 흙길: 선 하나로 긋지 않고, 길 가운데를 따라 흐릿한 흙 자국을 불규칙하게 찍음
-  //    (좌우로 구불구불 + 크기·짙기 들쭉날쭉 + 군데군데 풀이 다시 덮인 곳) → 사람들이 다니며 닳은 길처럼
-  {
-    const R2 = rand(maze.grid.join('').split('#').length * 53 + 7);
-    const mk = document.createElement('canvas'); mk.width = Math.round(W * DPR); mk.height = Math.round(H * DPR);
-    const g2 = mk.getContext('2d'); g2.setTransform(DPR, 0, 0, DPR, 0, 0);
-    const blot = (x, y, r, a) => {
-      const gr = g2.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, `rgba(0,0,0,${a})`); gr.addColorStop(0.6, `rgba(0,0,0,${a * 0.55})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g2.fillStyle = gr; g2.beginPath(); g2.arc(x, y, r, 0, Math.PI * 2); g2.fill();
-    };
-    const step = cs * 0.1;
-    const segs = [];
-    for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) {
-      if (!isFloor(x, y)) continue;
-      if (isFloor(x + 1, y)) segs.push([cx(x), cy(y), cx(x + 1), cy(y)]);
-      if (isFloor(x, y + 1)) segs.push([cx(x), cy(y), cx(x), cy(y + 1)]);
-      // 갈림길·모퉁이는 많이 밟혀서 넓게 닳음
-      const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => isFloor(x + dx, y + dy)).length;
-      if (n >= 3 || n === 2 && !(isFloor(x + 1, y) && isFloor(x - 1, y)) && !(isFloor(x, y + 1) && isFloor(x, y - 1))) blot(cx(x), cy(y), cs * (0.28 + R2() * 0.08), 0.45);
-    }
-    for (const [x1, y1, x2, y2] of segs) {
-      const len = Math.hypot(x2 - x1, y2 - y1), nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
-      const ph = R2() * 6.28, fq = 1.5 + R2() * 2, amp = cs * (0.04 + R2() * 0.06);
-      const worn = 0.55 + R2() * 0.45; // 구간마다 닳은 정도가 다름
-      for (let d = 0; d <= len; d += step) {
-        if (R2() < 0.1) continue; // 군데군데 풀이 덮인 곳
-        const k = d / len, wob = Math.sin(ph + k * fq * Math.PI) * amp + (R2() - 0.5) * cs * 0.05;
-        const px = x1 + (x2 - x1) * k + nx * wob, py = y1 + (y2 - y1) * k + ny * wob;
-        blot(px, py, cs * (0.1 + R2() * 0.12), (0.35 + R2() * 0.35) * worn);
-      }
-    }
-    // 흙 질감을 자국 모양대로만 남김
-    g2.globalCompositeOperation = 'source-in';
-    g2.fillStyle = dirtTile(); g2.fillRect(0, 0, W, H);
-    ctx.drawImage(mk, 0, 0, W, H);
-  }
-  ctx.restore();
-  const lw = cs * 0.84;
-  // 3) 울타리 둘레 그늘: 바닥에 짙고 흐리게 (오른쪽 아래가 조금 더)
-  ctx.save();
-  linkPath(ctx, isWall); ctx.lineCap = 'square'; ctx.lineJoin = 'round';
-  blurOn(ctx, Math.max(3, cs * 0.2), 'rgba(4,8,2,.72)');
-  ctx.lineWidth = lw * 1.4; ctx.strokeStyle = 'rgba(4,8,2,.72)'; ctx.stroke();
-  ctx.translate(cs * 0.08, cs * 0.11); linkPath(ctx, isWall); ctx.lineWidth = lw * 1.05; ctx.strokeStyle = 'rgba(4,8,2,.62)'; ctx.stroke();
-  blurOff(ctx);
-  ctx.restore();
-  // 4) 울타리 본체: 따로 그려서(무늬·명암을 울타리 안에만) 한 번에 얹음
-  const hc = document.createElement('canvas'); hc.width = Math.round(W * DPR); hc.height = Math.round(H * DPR);
-  const g = hc.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
-  linkPath(g, isWall); g.lineCap = 'square'; g.lineJoin = 'round'; g.lineWidth = lw;
-  g.strokeStyle = leafTile('hedge', HEDGE_PAL, 140, 3200, Math.max(1.6, Math.min(3, cs * 0.06))); g.stroke();
-  // 울타리 가장자리를 들쭉날쭉하게: 길 쪽 면을 따라 잎이 삐져나오게 찍음 (곧은 선 대신 덤불 가장자리)
-  {
-    const RF = rand(maze.cols * 977 + maze.rows * 31);
-    const half = lw / 2, leaf = Math.max(1.4, Math.min(3, cs * 0.055));
-    for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) {
-      if (!isWall(x, y)) continue;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        if (isWall(x + dx, y + dy)) continue; // 울타리끼리 붙은 면은 건너뜀
-        // 이 면을 따라: 가로(t)는 칸 너비 전체, 바깥쪽(o)은 면에서 조금 안팎으로
-        const n = Math.round(cs / leaf * 2.2);
-        for (let i = 0; i < n; i++) {
-          const t = (RF() - 0.5) * cs * (isWall(x - dy, y - dx) || isWall(x + dy, y + dx) ? 1 : 0.86);
-          const o = half - leaf * 0.6 + RF() * leaf * 2.4 * (RF() < 0.75 ? 1 : 1.8);
-          const px = cx(x) + dx * o + dy * t, py = cy(y) + dy * o + dx * t;
-          g.fillStyle = HEDGE_PAL[1 + Math.floor(RF() * 4)]; g.globalAlpha = 0.7 + RF() * 0.3;
-          g.beginPath(); g.ellipse(px, py, leaf * (0.7 + RF() * 0.7), leaf * (0.35 + RF() * 0.3), RF() * Math.PI, 0, Math.PI * 2); g.fill();
-        }
-      }
-    }
-    g.globalAlpha = 1;
-  }
-  g.globalCompositeOperation = 'source-atop';
-  // 명암: 오른쪽 아래 가장자리는 어둡게, 왼쪽 위 가장자리는 밝게 (빛은 왼쪽 위)
-  blurOn(g, Math.max(1, cs * 0.05), 'rgba(2,6,1,.5)');
-  g.save(); g.translate(cs * 0.09, cs * 0.12); linkPath(g, isWall); g.lineWidth = lw; g.strokeStyle = 'rgba(2,6,1,.5)'; g.stroke(); g.restore();
-  g.save(); g.translate(-cs * 0.07, -cs * 0.09); linkPath(g, isWall); g.lineWidth = lw * 0.7; g.strokeStyle = 'rgba(160,205,100,.2)'; g.stroke(); g.restore();
-  blurOff(g);
-  ctx.drawImage(hc, 0, 0, W, H);
-  // 5) 등불: 미로 안쪽 울타리 끝(이웃 울타리가 하나뿐인 칸)마다 작은 등 + 따뜻한 빛 웅덩이
-  ctx.save();
-  for (let y = 1; y < maze.rows - 1; y++) for (let x = 1; x < maze.cols - 1; x++) {
-    if (!isWall(x, y)) continue;
-    const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => isWall(x + dx, y + dy));
-    if (nb.length !== 1) continue;
-    const [dx, dy] = nb[0];
-    const lx = cx(x) - dx * cs * 0.47, ly = cy(y) - dy * cs * 0.47; // 울타리 끝머리 바로 앞
-    ctx.globalCompositeOperation = 'lighter';
-    const pool = ctx.createRadialGradient(lx, ly, 0, lx, ly, cs * 1.5);
-    pool.addColorStop(0, 'rgba(255,196,100,.55)'); pool.addColorStop(0.25, 'rgba(245,165,70,.24)'); pool.addColorStop(1, 'rgba(240,150,50,0)');
-    ctx.fillStyle = pool; ctx.beginPath(); ctx.arc(lx, ly, cs * 1.5, 0, Math.PI * 2); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-    // 위에서 본 작은 등: 그림자 → 쇠 테두리 → 호박색 유리(가운데가 하얗게 밝음) → 유리 위 가는 십자 쇠살 → 빛 번짐 → 반짝임
-    const r = Math.max(1.8, cs * 0.075);
-    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.arc(lx + r * 0.45, ly + r * 0.55, r * 1.25, 0, Math.PI * 2); ctx.fill();
-    const rim = ctx.createRadialGradient(lx - r * 0.4, ly - r * 0.4, 0, lx, ly, r * 1.25);
-    rim.addColorStop(0, '#7A5A2E'); rim.addColorStop(1, '#2A1B0B');
-    ctx.fillStyle = rim; ctx.beginPath(); ctx.arc(lx, ly, r * 1.2, 0, Math.PI * 2); ctx.fill();
-    const fg = ctx.createRadialGradient(lx - r * 0.2, ly - r * 0.2, 0, lx, ly, r * 0.9);
-    fg.addColorStop(0, '#FFFBE6'); fg.addColorStop(0.3, '#FFD978'); fg.addColorStop(0.7, '#F59A2E'); fg.addColorStop(1, '#B8531A');
-    ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(lx, ly, r * 0.85, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(70,40,14,.45)'; ctx.lineWidth = Math.max(0.5, r * 0.09); ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(lx - r * 0.85, ly); ctx.lineTo(lx + r * 0.85, ly); ctx.moveTo(lx, ly - r * 0.85); ctx.lineTo(lx, ly + r * 0.85); ctx.stroke();
-    ctx.globalCompositeOperation = 'lighter'; // 유리 가장자리의 은은한 빛 번짐
-    const bloom = ctx.createRadialGradient(lx, ly, r * 0.6, lx, ly, r * 2.4);
-    bloom.addColorStop(0, 'rgba(255,200,110,.35)'); bloom.addColorStop(1, 'rgba(255,180,80,0)');
-    ctx.fillStyle = bloom; ctx.beginPath(); ctx.arc(lx, ly, r * 2.4, 0, Math.PI * 2); ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = 'rgba(255,255,240,.85)'; ctx.beginPath(); ctx.arc(lx - r * 0.45, ly - r * 0.45, Math.max(0.6, r * 0.16), 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
-  // 6) 조명: 가운데는 은은하게 밝고 가장자리로 갈수록 어둡게
-  const v = ctx.createRadialGradient(ox + mw / 2, oy + mh / 2, Math.min(mw, mh) * 0.1, ox + mw / 2, oy + mh / 2, Math.max(mw, mh) * 0.78);
-  v.addColorStop(0, 'rgba(255,235,170,.1)'); v.addColorStop(0.6, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.42)');
-  ctx.fillStyle = v; ctx.fillRect(ox - m, oy - m, mw + m * 2, mh + m * 2);
-}
 
 // 비상구 표지판: 받은 그림(themes/exit-sign.png, 'EXIT' 글자 부분은 잘라냄)을 그대로 씀.
 // 그림 왼쪽 절반 = 문과 뛰는 사람, 오른쪽 절반 = 화살표. (dx, dy) = 들어가는 방향:
@@ -1907,20 +1639,19 @@ function exitArt(h) {
   const outline = mk((x, y) => { const i = y * Wd + x; return isFill(i) ? near(x, y, j => !isFill(j), t) || x === 0 || y === 0 || x === Wd - 1 || y === H - 1 : near(x, y, isFill, t); });
   return (exitArtCache = { H, hk, fill, man, arrow, outline, aspect: Wd / H, tints: new Map() });
 }
-// 그림에 색 입히기 (worn = 도장처럼 잉크가 군데군데 덜 묻게)
-function exitTint(art, which, color, worn = false) {
-  const key = which + color + worn;
+// 그림에 색 입히기
+function exitTint(art, which, color) {
+  const key = which + color;
   if (art.tints.has(key)) return art.tints.get(key);
   const m = art[which], o = document.createElement('canvas'); o.width = m.width; o.height = m.height;
   const g = o.getContext('2d'); g.drawImage(m, 0, 0);
   g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, o.width, o.height);
-  if (worn) { g.globalCompositeOperation = 'destination-out'; g.fillStyle = inkWearTile(); g.fillRect(0, 0, o.width, o.height); }
   art.tints.set(key, o);
   return o;
 }
 // 출구 간판: 가로로 긴 판에 문·사람·화살표 그림. 출구가 왼쪽으로 열리면 그림을 뒤집음
 function drawExitSign(t, cs, ox, oy) {
-  const EXIT_GREEN = '#1F9849', NEON_GREEN = '#43F08C', INK_GREEN = '#1E6B36';
+  const EXIT_GREEN = '#1F9849', NEON_GREEN = '#43F08C';
   const glow = 0.5 + 0.5 * Math.sin(t / 300);
   const open = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => !isWall(maze.exit.x - dx, maze.exit.y - dy)) || [1, 0];
   const flip = open[0] < 0;
@@ -1934,9 +1665,9 @@ function drawExitSign(t, cs, ox, oy) {
     const dh = ih, dw = dh * doorAsp;
     const sw = sh, r = sh * 0.12, x = -sw / 2, y = -sh / 2;
     const doorX = -dw / 2;
-    const icon = (which, color, worn) => {
+    const icon = (which, color) => {
       if (!art) return;
-      const img = exitTint(art, which, color, worn), W0 = img.width, H0 = img.height;
+      const img = exitTint(art, which, color), W0 = img.width, H0 = img.height;
       ctx.save(); if (flip) ctx.scale(-1, 1);
       ctx.imageSmoothingQuality = 'high'; // 크게 만든 그림을 줄일 때 뭉개지지 않게
       ctx.drawImage(img, 0, 0, W0 * SPLIT, H0, doorX, -dh / 2, dw, dh);
@@ -1944,12 +1675,7 @@ function drawExitSign(t, cs, ox, oy) {
     };
     // 정사각형 판에서는 화살표를 그리지 않음 (출구 방향은 문·사람 그림이 뒤집혀서 알려 줌)
     const paint = (lw) => {
-      if (C.nature) {
-        // 자연: 양피지 판에 초록 잉크 도장 (문은 잉크, 사람은 종이색으로 남김)
-        parchment(() => rr(x, y, sw, sh, sh * 0.06), x, y, sw, sh, C.panel, { shadow: 0.4 });
-        rr(x + sh * 0.05, y + sh * 0.05, sw - sh * 0.1, sh * 0.9, sh * 0.03); ctx.lineWidth = Math.max(1, sh * 0.025); ctx.strokeStyle = 'rgba(30,107,54,.7)'; ctx.stroke();
-        ctx.globalAlpha = 0.92; icon('fill', INK_GREEN, true); ctx.globalAlpha = 1; icon('man', C.panel);
-      } else if (C.print) {
+      if (C.print) {
         // 크림: 두께 있는 보드게임 판에 초록 인쇄 + 종이색 사람 + 먹 윤곽선
         tile(x, y, sw, sh, sh * 0.06, C.panel, C.ink, Math.max(2, cs * 0.05), lw);
         icon('fill', EXIT_GREEN); icon('outline', C.ink); icon('man', '#FBF7EE'); // 사람이 윤곽선에 묻히지 않게 맨 위에
@@ -1996,10 +1722,10 @@ function drawExitSign(t, cs, ox, oy) {
 
 function drawMaze(t) {
   const { cs, ox, oy, mw, mh } = mazeGeom();
-  if (C.dark || C.nature) {
-    // 바닥·벽·빛나는 테두리(자연: 산울타리)는 미로가 바뀔 때만 다시 그림 (빛 번짐이 무거워서)
+  if (C.dark) {
+    // 바닥·벽·빛나는 테두리는 미로가 바뀔 때만 다시 그림 (빛 번짐이 무거워서)
     const key = `${themeName}|${maze.grid.join('')}|${cs}|${ox}|${oy}|${W}x${H}|${DPR}`;
-    if (!mazeCache || mazeCache.key !== key) mazeCache = { key, cv: offscreen(() => (C.nature ? natureMazeLayer : neonMazeLayer)(cs, ox, oy, mw, mh)) };
+    if (!mazeCache || mazeCache.key !== key) mazeCache = { key, cv: offscreen(() => neonMazeLayer(cs, ox, oy, mw, mh)) };
     // 화면 전체 크기 그림이지만 미로 둘레(바깥 테두리·그림자 여유 포함)만 잘라 붙임
     if (C.neon) {
       // 칩 다리·배선: 게임 중엔 배경 회로처럼 옅게 (미로를 가리지 않게)
@@ -2045,7 +1771,7 @@ function drawMaze(t) {
 
   // 지나온 길
   // 점마다 방향 색으로 은은하게 빛남: 둘레 빛 번짐 + 색 점 + 하얀 심. 최근 점일수록 크고 밝게, 살짝 반짝임
-  // 밝은 판(크림)은 빛을 더하면 안 보이므로 보통 칠하기, 나머지(자연·네온)는 빛을 더해 밝게
+  // 밝은 판(크림)은 빛을 더하면 안 보이므로 보통 칠하기, 네온는 빛을 더해 밝게
   ctx.save();
   const add = !C.print;
   trail.forEach((p, i) => {
@@ -2065,7 +1791,7 @@ function drawMaze(t) {
   ctx.restore();
 
   // 벽 (그림자 → 본체)
-  if (!C.dark && !C.nature) {
+  if (!C.dark) {
   const sh = Math.max(2, cs * 0.12);
   // 크림(인쇄): 아래 그림자 대신 오른쪽 아래로 어긋난 반투명 파랑 판
   const sdx = C.print ? Math.max(2, Math.round(cs * 0.09)) : 0, sdy = C.print ? sdx : Math.round(sh);
@@ -2546,8 +2272,8 @@ function itemGlowSprites(type, cs) {
     emoji(I.icon, -off, cs * 0.02, fs); emoji(I.icon, -off, cs * 0.02, fs);
   });
   const icon = sprite(size, () => {
-    // 바짝 붙은 테두리: 자연(풀밭)은 흰색, 크림·네온은 아이템 색
-    ctx.shadowColor = C.nature ? 'rgba(255,255,255,.95)' : `rgb(${rgb})`; ctx.shadowBlur = Math.max(2, cs * 0.05) * DPR;
+    // 바짝 붙은 테두리: 아이템 색
+    ctx.shadowColor = `rgb(${rgb})`; ctx.shadowBlur = Math.max(2, cs * 0.05) * DPR;
     emoji(I.icon, 0, cs * 0.02, fs);
   });
   return (itemGlowCache[key] = { glow, icon, size });
@@ -2627,7 +2353,7 @@ function spiderWeb(R, color, cut = 0, seed = 1) {
   const lw = C.neon ? Math.max(1.2, R * 0.05) : Math.max(1.5, R * 0.1); // 네온: 가는 레이저 선
   if (C.neon) { ctx.shadowColor = color; ctx.shadowBlur = R * 0.25; }
   ctx.lineWidth = lw;
-  // 자연 테마: 바닥의 밧줄 그물 칸과 같은 밧줄로 엮은 거미줄 (끊기는 순서·모양은 그대로)
+  // 바닥의 밧줄 그물 칸과 같은 밧줄로 엮은 거미줄 (끊기는 순서·모양은 그대로)
   const rope = color === NET_COLOR, knots = []; // 모든 테마에서 밧줄로
   const rw = Math.max(1.6, R * 0.085);
   for (const s of spokes) {
@@ -2654,7 +2380,7 @@ function spiderWeb(R, color, cut = 0, seed = 1) {
   }
   if (rope) { for (const [kx, ky] of knots) ropeKnot(kx, ky, rw * 0.9); ropeKnot(0, 0, rw * 1.3); }
 }
-// 자연 테마의 그물 칸: 원래 그물 칸 배치(칸을 꽉 채운 네모 + 비스듬한 격자 + 주황) 그대로, 선을 꼬인 밧줄로 그림.
+// 그물 칸: 원래 그물 칸 배치(칸을 꽉 채운 네모 + 비스듬한 격자 + 주황) 그대로, 선을 꼬인 밧줄로 그림.
 // 밧줄 = 어두운 테두리 + 주황 몸통 + 윗면 빛 + 비스듬한 꼬임 무늬, 줄이 만나는 곳엔 둥근 매듭, 테두리도 한 가닥 밧줄
 function ropeLine(x1, y1, x2, y2, w) {
   const len = Math.hypot(x2 - x1, y2 - y1); if (len < 1) return;
@@ -2715,7 +2441,7 @@ function netSprites(cs) {
   });
   return (netSprite = { key, mesh, meshSize, frame, frameSize });
 }
-function natureNetCell(t, x, y, cs) {
+function ropeNetCell(t, x, y, cs) {
   const sp = netSprites(cs);
   ctx.save(); ctx.translate(x, y);
   ctx.fillStyle = NET_COLOR + '33'; ctx.fillRect(-cs / 2, -cs / 2, cs, cs);
@@ -2818,7 +2544,7 @@ function drawNetCell(t, g) {
   if (!maze.net || char.net) return;
   const { cs, ox, oy } = g, x = ox + (maze.net.x + 0.5) * cs, y = oy + (maze.net.y + 0.5) * cs;
   if (C.neon) return neonNetCell(t, x, y, cs);
-  return natureNetCell(t, x, y, cs); // 크림·자연은 밧줄 그물
+  return ropeNetCell(t, x, y, cs); // 크림은 밧줄 그물
   ctx.save(); ctx.translate(x, y);
   ctx.fillStyle = NET_COLOR + '33'; ctx.fillRect(-cs / 2, -cs / 2, cs, cs);
   ctx.save(); ctx.beginPath(); ctx.rect(-cs / 2, -cs / 2, cs, cs); ctx.clip();
@@ -3055,7 +2781,7 @@ function drawChar(t, g) {
 }
 
 // 글리치: 빨강·하늘색 그림자가 양옆으로 어긋나고, 가로 줄 몇 개가 잠깐씩 밀림 (70ms마다 모양이 바뀜)
-// 어두운 테마(네온·자연)는 캐릭터 빛 번짐에 묻히지 않게 더 크게 어긋나고, 색 그림자를 빛처럼 위에 더함
+// 어두운 테마(네온)는 캐릭터 빛 번짐에 묻히지 않게 더 크게 어긋나고, 색 그림자를 빛처럼 위에 더함
 function glitchDraw(spr, cx, cy, S, g, t, cs) {
   const R = rand(Math.floor(t / 70) * 7919 + 13), dark = !C.print, amp = dark ? 1.8 : 1;
   const tint = color => {
@@ -3082,34 +2808,6 @@ function glitchDraw(spr, cx, cy, S, g, t, cs) {
 
 // 화살표는 테마 글꼴과 상관없이 항상 굵은 고딕으로 (도현·Inter 등은 화살표 글자가 없거나 가늘어서)
 const ARROW_FONT = '"Pretendard","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif';
-// 자연: 고무도장으로 찍은 화살표 (굵은 화살표 + 잉크가 군데군데 덜 묻은 자국, 살짝 비뚤게)
-const ARROW_DIR = { '↑': -Math.PI / 2, '→': 0, '↓': Math.PI / 2, '←': Math.PI };
-const arrowStampCache = new Map();
-function inkArrow(str, x, y, size, color) {
-  const a = ARROW_DIR[str]; if (a === undefined) return false;
-  const key = [str, color, Math.round(size * 2), DPR].join('|');
-  let c = arrowStampCache.get(key);
-  if (!c) {
-    if (arrowStampCache.size > 60) arrowStampCache.clear();
-    const S = size * 1.1;
-    c = document.createElement('canvas'); c.width = c.height = Math.ceil(S * DPR);
-    const g = c.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
-    g.translate(S / 2, S / 2); g.rotate(a);
-    const L = size * 0.9, hl = size * 0.42, hw = size * 0.36, sw = size * 0.13, r = size * 0.04;
-    g.fillStyle = color; g.lineJoin = 'round'; g.strokeStyle = color; g.lineWidth = r * 2;
-    g.beginPath();
-    g.moveTo(L / 2, 0); g.lineTo(L / 2 - hl, -hw); g.lineTo(L / 2 - hl, -sw); g.lineTo(-L / 2, -sw);
-    g.lineTo(-L / 2, sw); g.lineTo(L / 2 - hl, sw); g.lineTo(L / 2 - hl, hw); g.closePath();
-    g.fill(); g.stroke(); // 모서리를 살짝 뭉툭하게 (도장 고무 느낌)
-    g.setTransform(DPR, 0, 0, DPR, 0, 0);
-    g.globalCompositeOperation = 'destination-out'; g.fillStyle = inkWearTile(); g.fillRect(0, 0, S, S);
-    c.S = S; arrowStampCache.set(key, c);
-  }
-  ctx.save(); ctx.translate(x, y); ctx.rotate(-0.06); ctx.globalAlpha *= 0.92;
-  ctx.drawImage(c, -c.S / 2, -c.S / 2, c.S, c.S);
-  ctx.restore();
-  return true;
-}
 // 도우미(로봇) 아이콘: 색칠 없이 선만. 테마 글자색으로, 네온은 빛 번짐
 function botIcon(x, y, size, color) {
   const s = size, lw = Math.max(1.1, s * 0.085);
@@ -3203,7 +2901,6 @@ function textBot(before, after, x, y, size, color, weight = 700, align = 'left')
   if (after) text(after, x0 + wb + iw, y, size, color, weight, 'left');
 }
 function arrowText(str, x, y, size, color) {
-  if (C.nature && inkArrow(str, x, y, size, color)) return;
   const f = FONT; FONT = ARROW_FONT;
   if (C.dark) { ctx.save(); ctx.shadowColor = color; ctx.shadowBlur = size * 0.25; }
   text(str, x, y, size, color, 800);
@@ -3384,13 +3081,6 @@ function chipLayer(x, y, w, h, o) {
 
 function card(x, y, w, h, r, fill = C.panel, stroke = null) {
   const u = L.u;
-  if (C.nature) {
-    // 자연: 양피지 쪽지 (가는 갈색 이중선 + 모서리 덩굴). 색 테두리가 오면 그 색으로 선을 그음
-    const pr = Math.min(r, u * 0.006), S = Math.min(w, h) * 0.17;
-    parchment(() => rr(x, y, w, h, pr), x, y, w, h, fill, { shadow: 0.35 });
-    ornFrame(x, y, w, h, Math.min(w, h) * 0.045, S, { color: stroke, mid: false }); // 테두리는 가장자리 가까이 (글자와 안 겹치게)
-    return;
-  }
   if (C.print) {
     // 보드게임 말판: 두께가 보이는 종이 판 (그림자 대신 옆면)
     tile(x, y, w, h, Math.min(r, u * 0.008), fill, stroke || C.ink, Math.max(2.5, u * 0.004), Math.max(2, u * 0.003));
@@ -3532,7 +3222,7 @@ function drawLegend(t) {
   const allWall = r => maze.grid[r] && [...maze.grid[r]].every(ch => ch === '#');
   const row = allWall(maze.rows - 1) ? maze.rows - 1 : 0;
   const cy = g.oy + (row + 0.5) * cs;
-  const ink = C.wallInk || (C.dark ? C.ink : C.bg); // 벽 위에 쓰므로 벽과 반대 밝기
+  const ink = C.dark ? C.ink : C.bg; // 벽 위에 쓰므로 벽과 반대 밝기
   let size = cs * 0.42;
   const measure = () => {
     ctx.font = `800 ${size}px ${FONT}`;
@@ -3583,12 +3273,6 @@ function drawToast(t) {
 
 function panel(w, h, o = {}) {
   const x = W / 2 - w / 2, y = H / 2 - h / 2, u = L.u;
-  if (C.nature) {
-    // 자연: 낡은 양피지 + 가는 갈색 이중선 + 모서리·가운데 덩굴 장식 (레퍼런스)
-    parchment(() => rr(x, y, w, h, u * 0.004), x, y, w, h, C.panel, { shadow: 0.45 });
-    ornFrame(x, y, w, h, u * 0.008, u * 0.042, { mid: true, topMid: o.topMid !== false }); // 테두리는 가장자리 가까이 (글자와 안 겹치게)
-    return { x, y, w, h };
-  }
   if (C.print) {
     // 보드게임 상자에서 뜯어낸 두꺼운 판: 먹 테두리 + 옆면 두께
     tile(x, y, w, h, u * 0.008, C.panel, C.ink, Math.max(4, u * 0.009), Math.max(3, u * 0.0045));
@@ -3610,172 +3294,8 @@ function panel(w, h, o = {}) {
 }
 
 // ---------------- 판 재료 ----------------
-// 도장 잉크가 덜 묻은 자국: 이 무늬만큼 도장 그림을 지움 (잔 점 + 굵은 얼룩 + 결 따라 긁힌 줄)
-function inkWearTile() {
-  return texTile('inkwear', 160, (g, S) => {
-    const R = rand(31337);
-    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(0,0,0,${0.35 + R() * 0.65})`; const sz = 0.5 + R() * 1.6; g.fillRect(R() * S, R() * S, sz, sz); }
-    for (let i = 0; i < 26; i++) {
-      const x = R() * S, y = R() * S, r = 2 + R() * 7;
-      const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    g.lineCap = 'round';
-    for (let i = 0; i < 40; i++) {
-      const x = R() * S, y = R() * S, l = 4 + R() * 12; g.strokeStyle = `rgba(0,0,0,${0.25 + R() * 0.4})`; g.lineWidth = 0.6 + R() * 0.8;
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x + l, y + (R() - 0.5) * 2); g.stroke();
-    }
-  });
-}
-// 도장엔 컬러 그림 글자(🎁)가 잉크색으로 안 찍히므로 뺌
-function stampText(label) { return label.replace(/🎁\s*/gu, '').trim(); }
-// 잉크 도장 그림 (글자·색·크기가 같으면 한 번만 그려 둠)
-const stampCache = new Map();
-function inkStamp(label, col, fsz, bw, bh, u) {
-  const key = [label, col, Math.round(fsz), Math.round(bw), Math.round(bh), DPR, FONT].join('|');
-  if (stampCache.has(key)) return stampCache.get(key);
-  if (stampCache.size > 24) stampCache.clear();
-  const m = 4, w = bw + m * 2, h = bh + m * 2;
-  const c = document.createElement('canvas'); c.width = Math.ceil(w * DPR); c.height = Math.ceil(h * DPR);
-  const g = c.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
-  g.strokeStyle = g.fillStyle = col; g.lineJoin = 'round';
-  g.lineWidth = Math.max(2, u * 0.0038); g.beginPath(); g.roundRect(m, m, bw, bh, u * 0.004); g.stroke();
-  const e = u * 0.0065; g.lineWidth = Math.max(1, u * 0.0014); g.beginPath(); g.roundRect(m + e, m + e, bw - e * 2, bh - e * 2, u * 0.002); g.stroke();
-  g.font = `800 ${fsz}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, w / 2, h / 2 + 1);
-  g.globalCompositeOperation = 'destination-out'; g.fillStyle = inkWearTile(); g.fillRect(0, 0, w, h);
-  c.w = w; c.h = h;
-  stampCache.set(key, c);
-  return c;
-}
-// 양피지 얼룩 타일: 투명 바탕에 옅은 얼룩·섬유·잔점 (바탕색 위에 겹쳐 씀)
-function parchTile() {
-  return texTile('parch', 256, (g, S) => {
-    const R = rand(70707);
-    const wrap = (fn) => { for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S], [S, S], [-S, -S], [S, -S], [-S, S]]) fn(ox, oy); };
-    for (let i = 0; i < 140; i++) {
-      const x = R() * S, y = R() * S, r = 8 + R() * 38, dark = R() < 0.55;
-      wrap((ox, oy) => {
-        const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
-        gr.addColorStop(0, dark ? 'rgba(150,98,38,.07)' : 'rgba(255,246,220,.09)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
-      });
-    }
-    for (let i = 0; i < 7000; i++) {
-      const sz = 0.5 + R() * 1.1;
-      g.fillStyle = R() < 0.6 ? `rgba(125,80,30,${0.05 + R() * 0.12})` : `rgba(255,248,228,${0.06 + R() * 0.12})`;
-      g.fillRect(R() * S, R() * S, sz, sz);
-    }
-    g.lineCap = 'round';
-    for (let i = 0; i < 260; i++) {
-      const x = R() * S, y = R() * S, l = 2 + R() * 6, a = R() * Math.PI;
-      g.strokeStyle = `rgba(140,95,40,${0.04 + R() * 0.06})`; g.lineWidth = 0.5;
-      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
-    }
-  });
-}
-// 양피지 면: path()로 모양을 잡고 바탕색 + 얼룩 타일 + 가운데 밝고 가장자리 진한 빛바램
-function parchment(path, x, y, w, h, base, o = {}) {
-  const u = L.u;
-  if (o.shadow) {
-    ctx.save();
-    ctx.shadowColor = `rgba(${C.shadowRGB},${o.shadow})`; ctx.shadowBlur = u * 0.016; ctx.shadowOffsetX = u * 0.004; ctx.shadowOffsetY = u * 0.008;
-    path(); ctx.fillStyle = base; ctx.fill();
-    ctx.restore();
-  }
-  ctx.save(); path(); ctx.clip();
-  ctx.fillStyle = base; ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
-  if (o.band) { ctx.fillStyle = o.band.color; if (o.band.vertical) ctx.fillRect(x - 2, y - 2, w + 4, o.band.size + 2); else ctx.fillRect(x - 2, y - 2, o.band.size + 2, h + 4); }
-  ctx.fillStyle = parchTile(); ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
-  const cx = x + w / 2, cy = y + h / 2;
-  const g = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.12, cx, cy, Math.hypot(w, h) * 0.56);
-  g.addColorStop(0, 'rgba(255,247,222,.42)'); g.addColorStop(0.5, 'rgba(255,240,205,.08)'); g.addColorStop(1, 'rgba(165,105,38,.38)');
-  ctx.fillStyle = g; ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
-  ctx.restore();
-}
-// ---- 덩굴 장식 (단위 길이 1 기준 좌표, 호출 쪽에서 크기·방향을 정함) ----
-// 소용돌이: (cx,cy) 둘레를 a0에서 시작해 반지름이 줄며 감김. dir=1 시계 방향
-function curl(cx, cy, r, a0, turns, dir = 1) {
-  const n = Math.ceil(turns * 28);
-  for (let i = 0; i <= n; i++) {
-    const t = i / n, a = a0 + dir * t * turns * Math.PI * 2, k = r * (1 - 0.72 * t);
-    ctx.lineTo(cx + Math.cos(a) * k, cy + Math.sin(a) * k);
-  }
-}
-function leafAt(x, y, len, ang) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-  ctx.moveTo(0, 0); ctx.quadraticCurveTo(len * 0.5, -len * 0.32, len, 0); ctx.quadraticCurveTo(len * 0.5, len * 0.32, 0, 0);
-  ctx.restore();
-}
-// 세 잎 꽃(백합 문양): ang 쪽으로 핌
-function fleur(x, y, s, ang) {
-  ctx.beginPath();
-  leafAt(x, y, s, ang); leafAt(x, y, s * 0.72, ang - 0.75); leafAt(x, y, s * 0.72, ang + 0.75);
-  ctx.fill();
-  ctx.beginPath(); ctx.arc(x, y, s * 0.13, 0, Math.PI * 2); ctx.fill();
-}
-// 모서리 덩굴 반쪽 (윗변을 따라 뻗음). 대각선으로 뒤집어 한 번 더 그리면 모서리 장식 완성
-function cornerHalf() {
-  ctx.beginPath();
-  ctx.moveTo(0.2, 0.2); ctx.bezierCurveTo(0.3, 0.05, 0.52, 0.04, 0.7, 0.12); curl(0.72, 0.2, 0.08, -Math.PI / 2 - 0.25, 1.15, 1);
-  ctx.moveTo(0.46, 0.075); ctx.quadraticCurveTo(0.5, 0.2, 0.41, 0.26); curl(0.37, 0.22, 0.055, 0.8, 1.0, 1);
-  ctx.moveTo(0.79, 0.12); ctx.quadraticCurveTo(0.9, 0.08, 1.02, 0.1);
-  ctx.stroke();
-  ctx.beginPath(); leafAt(0.58, 0.06, 0.13, -0.35); leafAt(0.3, 0.1, 0.1, -2.5); leafAt(0.88, 0.1, 0.09, -0.5); ctx.fill();
-  ctx.beginPath(); ctx.arc(1.03, 0.1, 0.018, 0, Math.PI * 2); ctx.fill();
-}
-function cornerOrn() {
-  cornerHalf();
-  ctx.save(); ctx.transform(0, 1, 1, 0, 0, 0); cornerHalf(); ctx.restore();
-  ctx.beginPath(); ctx.moveTo(0.2, 0.2); curl(0.16, 0.16, 0.06, Math.PI / 4, 1.1, -1); ctx.stroke();
-  fleur(0.27, 0.27, 0.16, Math.PI / 4);
-}
-// 변 가운데 덩굴 (선 위 가운데에서 양옆으로, +y 쪽이 판 안쪽)
-function midHalf() {
-  ctx.beginPath();
-  ctx.moveTo(0.06, 0.02); ctx.bezierCurveTo(0.25, 0.14, 0.48, -0.06, 0.72, 0.05); curl(0.74, 0.13, 0.08, -Math.PI / 2 - 0.25, 1.15, 1);
-  ctx.moveTo(0.32, 0.07); ctx.quadraticCurveTo(0.36, 0.2, 0.27, 0.23); curl(0.23, 0.18, 0.05, 0.8, 1.0, 1);
-  ctx.moveTo(0.81, 0.05); ctx.quadraticCurveTo(0.92, 0.0, 1.0, 0.02);
-  ctx.stroke();
-  ctx.beginPath(); leafAt(0.52, 0.0, 0.13, -0.3); leafAt(0.16, 0.1, 0.09, 0.5); ctx.fill();
-}
-function midOrn() {
-  midHalf();
-  ctx.save(); ctx.scale(-1, 1); midHalf(); ctx.restore();
-  fleur(0, 0.05, 0.2, Math.PI / 2);
-  ctx.beginPath(); leafAt(0, 0.02, 0.1, -Math.PI / 2); ctx.fill();
-}
-// 양피지 테두리: 가는 갈색 이중선 + 네 모서리 덩굴 (+ mid면 변 가운데 덩굴, 그 자리는 선을 끊음)
-function ornFrame(x, y, w, h, e, S, o = {}) {
-  const u = L.u, col = o.color || 'rgba(150,96,36,.88)';
-  const X0 = x + e, Y0 = y + e, X1 = x + w - e, Y1 = y + h - e, cx = x + w / 2, cy = y + h / 2;
-  const d = Math.max(1.8, S * 0.07), gap = S * 1.08;
-  const sideMid = o.mid && (Y1 - Y0) > S * 5;
-  ctx.save();
-  ctx.strokeStyle = ctx.fillStyle = col; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  [[0, Math.max(1, u * 0.0016)], [d, Math.max(0.7, u * 0.0009)]].forEach(([k, lw]) => {
-    ctx.lineWidth = lw; ctx.beginPath();
-    const ax = X0 + k, ay = Y0 + k, bx = X1 - k, by = Y1 - k;
-    if (o.mid && o.topMid !== false) { ctx.moveTo(ax, ay); ctx.lineTo(cx - gap, ay); ctx.moveTo(cx + gap, ay); ctx.lineTo(bx, ay); }
-    else { ctx.moveTo(ax, ay); ctx.lineTo(bx, ay); }
-    if (o.mid) { ctx.moveTo(ax, by); ctx.lineTo(cx - gap, by); ctx.moveTo(cx + gap, by); ctx.lineTo(bx, by); }
-    else { ctx.moveTo(ax, by); ctx.lineTo(bx, by); }
-    if (sideMid) { ctx.moveTo(ax, ay); ctx.lineTo(ax, cy - gap); ctx.moveTo(ax, cy + gap); ctx.lineTo(ax, by); ctx.moveTo(bx, ay); ctx.lineTo(bx, cy - gap); ctx.moveTo(bx, cy + gap); ctx.lineTo(bx, by); }
-    else { ctx.moveTo(ax, ay); ctx.lineTo(ax, by); ctx.moveTo(bx, ay); ctx.lineTo(bx, by); }
-    ctx.stroke();
-  });
-  const place = (tx, ty, a, sx, sy, fn) => {
-    ctx.save(); ctx.translate(tx, ty); ctx.rotate(a); ctx.scale(S * sx, S * sy);
-    ctx.lineWidth = Math.max(0.8, u * 0.0014) / S; fn(); ctx.restore();
-  };
-  place(X0, Y0, 0, 1, 1, cornerOrn); place(X1, Y0, 0, -1, 1, cornerOrn);
-  place(X0, Y1, 0, 1, -1, cornerOrn); place(X1, Y1, 0, -1, -1, cornerOrn);
-  if (o.mid) {
-    if (o.topMid !== false) place(cx, Y0, 0, 1, 1, midOrn);
-    place(cx, Y1, 0, 1, -1, midOrn);
-    if (sideMid) { place(X0, cy, -Math.PI / 2, 1, 1, midOrn); place(X1, cy, Math.PI / 2, 1, 1, midOrn); }
-  }
-  ctx.restore();
-}
+// 그림 글자(🎁)는 네온 글씨로 빛나지 않으므로 뺌
+function stampText(label) { return label.replace(/🎁s*/gu, '').trim(); }
 // 크림: 두께가 보이는 보드게임 판 (오른쪽 아래로 옆면)
 function tile(x, y, w, h, r, fill, edge, dep, lw) {
   rr(x + dep, y + dep, w, h, r); ctx.fillStyle = '#CBBE9F'; ctx.fill();
@@ -3783,25 +3303,9 @@ function tile(x, y, w, h, r, fill, edge, dep, lw) {
   rr(x, y, w, h, r); ctx.fillStyle = fill; ctx.fill();
   ctx.strokeStyle = edge; ctx.stroke();
 }
-// 방향 판 바탕 (자연=밧줄로 묶은 양피지 꼬리표, 크림=두께 있는 말판, 네온=원래 모양)
+// 방향 판 바탕 (크림=두께 있는 말판, 네온=원래 모양)
 function dirPlate(x, y, w, h, r, d, mode, vertical, pulse, glow) {
   const col = P[d].color, u = L.u, s = Math.min(w, h);
-  if (C.nature) {
-    // 양피지 판 (시간 판과 같은 이중선 + 모서리 덩굴). 참가 = 방향 색 종이, 도우미 = 방향 색 테두리, 빈 자리 = 흐린 종이 + 점선
-    const pr = Math.min(r, u * 0.006), path = () => rr(x, y, w, h, pr);
-    if (glow >= 0) {
-      const o = Math.max(6, u * 0.008);
-      rr(x - o, y - o, w + o * 2, h + o * 2, pr + o);
-      ctx.lineWidth = Math.max(5, u * 0.007); ctx.strokeStyle = col; ctx.globalAlpha = 0.45 + glow * 0.55; ctx.stroke(); ctx.globalAlpha = 1;
-    }
-    ctx.save();
-    if (mode === 'empty') ctx.globalAlpha = 0.72;
-    parchment(path, x, y, w, h, mode === 'joined' ? col : C.panel, { shadow: mode === 'empty' ? 0 : 0.4 });
-    ornFrame(x, y, w, h, s * 0.045, s * 0.17, { color: mode === 'joined' ? 'rgba(255,255,255,.7)' : mode === 'empty' ? 'rgba(150,96,36,.6)' : col, mid: false });
-    if (pulse > 0) { path(); ctx.fillStyle = mode === 'joined' ? `rgba(255,255,255,${pulse * 0.35})` : col; if (mode !== 'joined') ctx.globalAlpha = pulse * 0.35; ctx.fill(); }
-    ctx.restore();
-    return;
-  }
   if (glow >= 0) {
     const o = Math.max(8, u * 0.009), pr = C.print ? Math.min(r, u * 0.008) : r;
     if (C.print) rr(x - o, y - o, w + o * 2, h + o * 2, pr + o); else shape(x - o, y - o, w + o * 2, h + o * 2, r + o);
@@ -3866,7 +3370,7 @@ function blushHatch(g, x, y, w, h, color) {
   }
   g.stroke(); g.restore();
 }
-// QR 가운데 캐릭터: 게임 속 동글이와 같은 얼굴, 테마 색 그대로 (크림=먹선+파랑 판 어긋남, 자연=새싹, 네온=빛 테두리)
+// QR 가운데 캐릭터: 게임 속 동글이와 같은 얼굴, 테마 색 그대로 (크림=먹선+파랑 판 어긋남, 네온=빛 테두리)
 // R = 캐릭터 자리 반지름(비워 둔 칸), bg = 그 자리를 덮을 바탕색
 function qrChar(g, cx, cy, R, bg) {
   const r = R * 0.74, lw = Math.max(1.5, r * 0.13);
@@ -3874,13 +3378,6 @@ function qrChar(g, cx, cy, R, bg) {
   g.beginPath(); g.arc(cx, cy, R * 0.98, 0, Math.PI * 2); g.fillStyle = bg; g.fill(); // 점이 몸에 닿지 않게 바탕
   if (C.print) { // 리소 인쇄처럼 살짝 어긋난 파랑 판
     g.beginPath(); g.arc(cx + r * 0.12, cy + r * 0.12, r, 0, Math.PI * 2); g.fillStyle = 'rgba(45,107,255,.35)'; g.fill();
-  }
-  if (C.nature) { // 머리 위 새싹 두 잎
-    g.fillStyle = '#5E8C3A'; g.strokeStyle = C.charLine; g.lineWidth = lw * 0.6;
-    for (const s of [-1, 1]) {
-      g.save(); g.translate(cx + s * r * 0.05, cy - r * 0.95); g.rotate(s * 0.75);
-      g.beginPath(); g.ellipse(0, -r * 0.2, r * 0.13, r * 0.26, 0, 0, Math.PI * 2); g.fill(); g.stroke(); g.restore();
-    }
   }
   g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = C.charFill; g.fill();
   if (C.charGlow) { g.shadowColor = C.charLine; g.shadowBlur = r * 0.5; }
@@ -3897,19 +3394,10 @@ function qrLogo(ox, oy, m, bg) {
   const { c0, cz } = qrMods.logo;
   qrChar(ctx, ox + (c0 + cz / 2) * m, oy + (c0 + cz / 2) * m, cz * m / 2, bg);
 }
-// 대기실 QR: 테마마다 판과 어울리게 (자연=양피지 쪽지+갈색 잉크, 크림=두께 있는 인쇄 카드+어긋난 파랑 판, 네온=네온 테두리 카드)
+// 대기실 QR: 테마마다 판과 어울리게 (크림=두께 있는 인쇄 카드+어긋난 파랑 판, 네온=네온 테두리 카드)
 // 인식률을 위해 점 찍는 자리는 항상 밝은 바탕 + 아주 진한 점, 여백(2칸)은 비워 둠
 function themedQR(qx, qy, qs) {
   const n = qrMods.n, q = 2, m = qs / (n + q * 2), u = L.u, ox = qx + q * m, oy = qy + q * m;
-  if (C.nature) {
-    const p = m * 1.6, x = qx - p, y = qy - p, w = qs + p * 2;
-    parchment(() => rr(x, y, w, w, u * 0.004), x, y, w, w, '#F3E6C6', { shadow: 0.3 });
-    rr(qx, qy, qs, qs, m * 0.6); ctx.fillStyle = 'rgba(255,250,236,.75)'; ctx.fill(); // 점 찍는 자리는 더 밝게
-    ornFrame(x, y, w, w, p * 0.35, p * 1.1, { mid: false });
-    qrDots(ox, oy, m, '#2B1C0C', { rMod: 0.28, outerR: 1.3, holeR: 0.8, centerR: 0.7 });
-    qrLogo(ox, oy, m, '#FBF3DD');
-    return;
-  }
   if (C.print) {
     // 보드게임 카드: 두께 있는 종이 + 먹 점, 그 밑에 살짝 어긋나게 찍힌 파랑 판(리소 인쇄 느낌)
     const p = m * 1.3, x = qx - p, y = qy - p, w = qs + p * 2;
@@ -3935,13 +3423,12 @@ function themedQR(qx, qy, qs) {
 }
 
 // 대기실 게임 방식 표시 (알약 모양 대신 테마마다 눈에 띄는 물건으로)
-// 자연 = 끝이 V자로 파인 리본 띠, 크림 = 비스듬히 찍힌 고무도장, 네온 = 상자 없이 빛나는 네온 글씨 + 밑줄
+// 크림 = 비스듬히 찍힌 고무도장, 네온 = 상자 없이 빛나는 네온 글씨 + 밑줄
 // 돌려주는 상자는 클릭 판정용
 // 크기만 미리 재기 (시간 판 안에 작게 넣을 때 자리 계산용)
 function modeBadgeSize(label, u) {
   ctx.font = `800 ${u * 0.028}px ${FONT}`;
   const tw = ctx.measureText(label).width;
-  if (C.nature) { ctx.font = `800 ${u * 0.028}px ${FONT}`; return { w: ctx.measureText(stampText(label)).width + u * 0.05, h: u * 0.052 }; }
   if (C.print) return { w: tw + u * 0.05, h: u * 0.052 };
   if (C.neon) return { w: ctx.measureText(stampText(label)).width, h: u * 0.05 };
   return { w: tw + u * 0.04, h: u * 0.045 };
@@ -3950,18 +3437,6 @@ function modeBadge(label, isItem, x, y, u, hoverable = true) {
   const fsz = u * 0.028;
   ctx.font = `800 ${fsz}px ${FONT}`;
   const tw = ctx.measureText(label).width, hov = hoverable && modeBadgeHover;
-  if (C.nature) {
-    // 양피지에 찍은 잉크 도장: 이중 테두리 + 글자, 살짝 기울고 잉크가 군데군데 덜 묻음
-    // 일반전 = 짙은 초록 잉크, 아이템전 = 주홍(인주) 잉크
-    const lbl = stampText(label), bh = u * 0.052, bw = ctx.measureText(lbl).width + u * 0.05, col = isItem ? '#B3321F' : '#2F5A2A';
-    const spr = inkStamp(lbl, col, fsz, bw, bh, u);
-    ctx.save();
-    ctx.translate(x + bw / 2, y + bh / 2); ctx.rotate(-0.045);
-    if (hov) { ctx.fillStyle = col + '1F'; ctx.fillRect(-bw / 2, -bh / 2, bw, bh); }
-    ctx.globalAlpha = 0.9; ctx.drawImage(spr, -spr.w / 2, -spr.h / 2, spr.w, spr.h);
-    ctx.restore();
-    return { x, y, w: bw, h: bh };
-  }
   if (C.print) {
     // 고무도장: 이중 잉크 테두리 + 글자, 살짝 기울여 찍힘. 일반전 = 파랑 잉크, 아이템전 = 분홍 잉크
     const bh = u * 0.052, bw = tw + u * 0.05, col = isItem ? '#E8335F' : '#2D6BFF';
@@ -4052,14 +3527,7 @@ function drawLobby(t) {
     ? ['폰 카메라로 QR을 찍어요', match === 'vs2' ? '팀 고르고 방향 2개 (세로+가로)' : '팀 고르고 방향 하나 고르기', `"지금 시작" 누르기 (${match === 'vs2' ? 4 : 8}명이면 자동)`]
     : ['QR을 찍고 내 방향 하나 고르기', '폰의 "지금 시작" (4명이면 자동)', '📳 내 방향일 때 폰을 흔들면 한 칸!'];
   steps.forEach((s, i) => {
-    if (C.nature) {
-      // 펜으로 두 번 돌려 그린 동그라미 + 같은 잉크색 숫자
-      const cx = tx + u * 0.018, col = P[DIRS[i]].color;
-      ctx.strokeStyle = col; ctx.lineCap = 'round';
-      ctx.lineWidth = Math.max(1.4, u * 0.0026); ctx.beginPath(); ctx.arc(cx, y, u * 0.018, -1.2, Math.PI * 2 - 1.5); ctx.stroke();
-      ctx.lineWidth = Math.max(0.8, u * 0.0012); ctx.beginPath(); ctx.arc(cx + u * 0.0012, y - u * 0.001, u * 0.0205, -0.6, Math.PI * 1.4); ctx.stroke();
-      text(String(i + 1), cx, y + 1, u * 0.024, col, 800);
-    } else if (C.neon) {
+    if (C.neon) {
       const cx = tx + u * 0.018, col = P[DIRS[i]].color;
       ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = u * 0.012;
       ctx.beginPath(); ctx.arc(cx, y, u * 0.017, 0, Math.PI * 2); ctx.lineWidth = Math.max(1.5, u * 0.0024); ctx.strokeStyle = col; ctx.stroke();
@@ -4101,12 +3569,7 @@ function drawLobby(t) {
     // 방향 점 4개 (화살표로 어느 방향이 비었는지)
     DIRS.forEach((d, i) => {
       const cx = tx + u * 0.2 + i * u * 0.045;
-      if (C.nature) {
-        ctx.beginPath(); ctx.arc(cx, y, u * 0.018, 0, Math.PI * 2);
-        if (slots[d]) { ctx.fillStyle = P[d].color + '33'; ctx.fill(); }
-        ctx.lineWidth = Math.max(1, u * (slots[d] ? 0.0026 : 0.0014)); ctx.strokeStyle = slots[d] ? P[d].color : 'rgba(150,96,36,.6)'; ctx.stroke();
-        inkArrow(P[d].arrow, cx, y, u * 0.026, slots[d] ? P[d].color : 'rgba(120,80,30,.55)');
-      } else if (C.neon) {
+      if (C.neon) {
         const col = P[d].color, on = !!slots[d];
         ctx.save();
         ctx.beginPath(); ctx.arc(cx, y, u * 0.017, 0, Math.PI * 2);
@@ -4260,12 +3723,7 @@ function drawResult(t) {
   DIRS.forEach((d, i) => {
     const ry = y + i * rowH;
     const s = stats[d] || { moves: 0, bumps: 0 };
-    if (C.nature) {
-      const lx = W / 2 - barW / 2 - u * 0.02;
-      ctx.font = `800 ${u * 0.025}px ${FONT}`; const lw = ctx.measureText(P[d].label).width;
-      text(P[d].label, lx, ry, u * 0.025, P[d].color, 800, 'right');
-      inkArrow(P[d].arrow, lx - lw - u * 0.02, ry, u * 0.028, P[d].color);
-    } else text(`${P[d].arrow} ${P[d].label}`, W / 2 - barW / 2 - u * 0.02, ry, u * 0.025, P[d].color, 800, 'right');
+    text(`${P[d].arrow} ${P[d].label}`, W / 2 - barW / 2 - u * 0.02, ry, u * 0.025, P[d].color, 800, 'right');
     rr(W / 2 - barW / 2, ry - rowH * 0.28, barW, rowH * 0.56, rowH * 0.28); ctx.fillStyle = C.track; ctx.fill();
     if (s.moves > 0) { // 0칸은 막대 없음
       const bw = Math.max(rowH * 0.56, barW * (s.moves / maxM) * k);
@@ -4318,8 +3776,7 @@ function drawVsResult(t, el, b, w, h) {
     DIRS.forEach((d, i) => {
       const ry = y + rowH * (i + 0.8), s = st[d] || { moves: 0 };
       const bx = cx - barW / 2;
-      if (C.nature) inkArrow(P[d].arrow, bx - u * 0.025, ry, u * 0.024, P[d].color);
-      else text(P[d].arrow, bx - u * 0.015, ry, u * 0.022, P[d].color, 900, 'right');
+      text(P[d].arrow, bx - u * 0.015, ry, u * 0.022, P[d].color, 900, 'right');
       rr(bx, ry - rowH * 0.25, barW, rowH * 0.5, rowH * 0.25); ctx.fillStyle = C.track; ctx.fill();
       if (s.moves > 0) { rr(bx, ry - rowH * 0.25, Math.max(rowH * 0.5, barW * (s.moves / maxM) * k), rowH * 0.5, rowH * 0.25); ctx.fillStyle = T.color; ctx.fill(); }
       if (s.bot) textBot(`${s.moves}칸 `, '', bx + barW + u * 0.012, ry, u * 0.017, C.muted, 700, 'left');
