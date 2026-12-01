@@ -2981,10 +2981,10 @@ function partyIcon(x, y, size, mirror = false) {
 }
 // 흔드는 폰(📳) 선 그림: 살짝 기운 폰 + 양옆 흔들림 줄
 function shakePhoneIcon(x, y, size, color) {
-  const k = size / 2, lw = Math.max(1.4, size * 0.07);
+  const k = size / 2, lw = Math.max(1.4, size * (C.print ? 0.085 : 0.07)); // 크림(인쇄)은 빛 번짐 없이 조금 굵은 선
   ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
   ctx.lineWidth = lw / k; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = ctx.fillStyle = ctx.shadowColor = color; ctx.shadowBlur = size * 0.3;
+  ctx.strokeStyle = ctx.fillStyle = ctx.shadowColor = color; ctx.shadowBlur = C.neon ? size * 0.3 : 0;
   ctx.save(); ctx.rotate(-0.22);
   ctx.beginPath(); ctx.roundRect(-0.36, -0.68, 0.72, 1.36, 0.14); ctx.stroke();      // 몸체
   ctx.beginPath(); ctx.moveTo(-0.1, -0.52); ctx.lineTo(0.1, -0.52); ctx.stroke();     // 스피커
@@ -3654,7 +3654,7 @@ function drawLobby(t) {
     ctx.font = `${key ? 900 : 700} ${fs0}px ${FONT}`;
     const room = b.x + b.w - u * 0.05 - (tx + u * 0.05), tw = ctx.measureText(s).width;
     if (tw > room) fs0 *= room / tw;
-    if (C.neon && s.startsWith('📳')) {
+    if ((C.neon || C.print) && s.startsWith('📳')) { // 네온·크림: 이모지 대신 선 그림 폰
       const rest = s.replace(/^📳\s*/, ''), is = fs0 * 1.1;
       shakePhoneIcon(tx + u * 0.05 + is / 2, y, is, P[DIRS[i]].color);
       text(rest, tx + u * 0.05 + is + fs0 * 0.3, y, fs0, key ? P[DIRS[i]].color : C.ink, key ? 900 : 700, 'left');
