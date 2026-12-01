@@ -263,6 +263,7 @@ function togglePause() {
   if (pausedAt) { resumeClock(); post('/phase', { phase: state }); return; }
   if (!canPause()) return;
   pausedAt = performance.now(); syncPauseUI();
+  if (state === 'countdown') { stopCountVoice(); voiceCount = false; } // 다시 이어갈 땐 남은 숫자를 삐 소리로
   post('/phase', { phase: 'pause' });
 }
 function syncPauseUI() {
@@ -279,8 +280,15 @@ function fmt(ms) {
 // 미리보기 전용(서버 없이 정적 호스팅, 예: vercel.app 또는 주소 끝 ?demo): 서버와 주고받지 않고 화면만 확인
 // 폰 연결은 안 되지만 설정(⚙)의 "봇만으로 진행하기"로 게임 화면을 볼 수 있음
 const STATIC_DEMO = /.vercel.app$/.test(location.hostname) || new URLSearchParams(location.search).has('demo');
+// 미리보기(서버 없음): 서버가 하던 일 중 화면에서 바꾸는 것(게임 방식·대결 방식)은 여기서 바로 처리
+function demoPost(path, b) {
+  const free = state === 'lobby' || state === 'result'; // 서버와 같은 규칙: 대기·결과 화면에서만 바꿈
+  if (path === '/mode') { if (!free || !['normal', 'item'].includes(b.mode)) return { ok: false, mode }; mode = b.mode; lastActivity = now(); return { ok: true, mode }; }
+  if (path === '/match') { if (!free || !['coop', 'vs2', 'vs4'].includes(b.match)) return { ok: false, match }; match = b.match; lastActivity = now(); layout(); return { ok: true, match }; }
+  return {};
+}
 function post(path, body) {
-  if (STATIC_DEMO) return Promise.resolve({});
+  if (STATIC_DEMO) return Promise.resolve(demoPost(path, body || {}));
   return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
     .then(r => r.json()).catch(() => ({}));
 }
@@ -300,8 +308,45 @@ const soundEl = document.getElementById('sound');
 function audio() {
   if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
   if (AC && AC.state === 'suspended') AC.resume();
+  loadCountVoice();
   return AC;
 }
+// 카운트다운 목소리 (테마별 녹음). offset = 녹음에서 "삼"이 시작되는 곳(초), step = 숫자가 바뀌는 간격(ms)
+// - 기본(네온·자연): "삼·이·일·출발"이 0.40·1.16·1.92·2.78초 → 0.40초부터 틀면 0.8초 간격 숫자와 0.1초 안으로 맞음
+// - 크림(쨈민이): 0.32·1.14·2.02·2.90초로 간격이 약 0.86초 → 크림은 숫자도 0.86초 간격으로 바꿔 목소리와 딱 맞춤
+// 파일을 아직 못 불러왔거나 실패하면 예전처럼 삐 소리
+const COUNT_VOICES = {
+  default: { url: 'sounds/countdown.mp3', offset: 0.4, step: 800 },
+  classic: { url: 'sounds/countdown_classic.mp3', offset: 0.32, step: 860 },
+};
+const countVoiceCfg = () => COUNT_VOICES[themeName] || COUNT_VOICES.default;
+const countStep = () => countVoiceCfg().step;
+const countVoices = {}; // url → AudioBuffer (불러오는 중이면 'loading')
+// 소리 크기: 녹음마다 가장 큰 순간이 0.8이 되도록 맞춤 (평균 크기로 키우면 큰 순간이 잘려 소리가 깨짐)
+const COUNT_VOICE_PEAK = 0.8;
+let countVoiceSrc = null;
+function loadCountVoice() {
+  if (!AC) return;
+  for (const v of Object.values(COUNT_VOICES)) {
+    if (countVoices[v.url]) continue;
+    countVoices[v.url] = 'loading';
+    fetch(v.url).then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)).then(buf => {
+      let pk = 0; for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) pk = Math.max(pk, Math.abs(d[i])); }
+      buf.fit = pk > 0 ? COUNT_VOICE_PEAK / pk : 1; countVoices[v.url] = buf;
+    }).catch(() => { delete countVoices[v.url]; });
+  }
+}
+function playCountVoice() {
+  const v = countVoiceCfg(), buf = countVoices[v.url];
+  if (!buf || buf === 'loading' || !soundEl.checked || !AC || AC.state !== 'running') return false;
+  stopCountVoice();
+  const src = AC.createBufferSource(), g = AC.createGain();
+  src.buffer = buf; g.gain.value = buf.fit;
+  src.connect(g).connect(AC.destination); src.start(0, v.offset);
+  countVoiceSrc = src; src.onended = () => { if (countVoiceSrc === src) countVoiceSrc = null; };
+  return true;
+}
+function stopCountVoice() { if (countVoiceSrc) { try { countVoiceSrc.stop(); } catch (e) {} countVoiceSrc = null; } }
 function tone(freq, dur = 0.08, type = 'sine', vol = 0.18, when = 0) {
   if (!soundEl.checked || !AC || AC.state !== 'running') return;
   const t = AC.currentTime + when;
@@ -313,12 +358,53 @@ function tone(freq, dur = 0.08, type = 'sine', vol = 0.18, when = 0) {
   o.connect(g).connect(AC.destination);
   o.start(t); o.stop(t + dur + 0.02);
 }
-// 실로폰 한 음: 맑은 기본음 + 실로폰 특유의 높은 배음(약 4배)이 짧게 섞이고, 채로 치는 딱 소리
+// 딩동댕을 조금 멀리서 들리는 소리로: 높은 소리를 깎고(먹먹하게) + 넓은 공간의 울림을 섞음 (원본 방송 소리처럼)
+// 울림은 '잡음이 서서히 사라지는 소리'(약 1.6초)를 만들어 소리에 겹쳐 입힘. 한 번만 만들어 두고 계속 씀
+const CHIME = { cutoff: 4500, dry: 0.8, wet: 0.3, tau: 0.17, pre: 0.02, len: 1.2 };
+let chimeNodes = null;
+function chimeBus() {
+  if (chimeNodes && chimeNodes.ac === AC) return chimeNodes.input;
+  const input = AC.createGain(), lp = AC.createBiquadFilter(), dry = AC.createGain(), wet = AC.createGain(), conv = AC.createConvolver();
+  lp.type = 'lowpass'; lp.frequency.value = CHIME.cutoff; lp.Q.value = 0.5;
+  const sr = AC.sampleRate, n = Math.floor(sr * CHIME.len), ir = AC.createBuffer(2, n, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch); let lpv = 0;
+    for (let i = Math.floor(sr * CHIME.pre); i < n; i++) { const tt = i / sr; lpv += 0.35 * ((Math.random() * 2 - 1) - lpv); d[i] = lpv * Math.exp(-tt / CHIME.tau); } // 뒤로 갈수록 더 먹먹하게
+  }
+  conv.buffer = ir; dry.gain.value = CHIME.dry; wet.gain.value = CHIME.wet;
+  input.connect(lp); lp.connect(dry).connect(AC.destination); lp.connect(conv).connect(wet).connect(AC.destination);
+  chimeNodes = { ac: AC, input };
+  return input;
+}
+// 실로폰(쇠 막대) 한 음: 쇠 막대를 채로 '팅' 친 소리
+// - 아주 빠른 시작(2ms) + 길게 '이잉' 남는 몸통 (쇠라서 나무보다 훨씬 오래 울림)
+// - 쇠 막대 특유의 어긋난 배음(바탕음의 2.76·5.40·8.93배)을 섞어 쨍한 쇳소리. 높은 배음일수록 빨리 사라짐
+// - 몸통에 아주 살짝 떨림(맥놀이)을 줘서 쇠가 울리는 느낌 + 채가 닿는 순간의 높고 짧은 '칭' 소리
 function xylo(freq, when, dur) {
-  tone(freq, dur, 'sine', 0.26, when);
-  tone(freq * 3.93, dur * 0.22, 'sine', 0.06, when);
-  tone(freq * 2, dur * 0.4, 'triangle', 0.05, when);
-  tone(freq * 6.2, 0.03, 'square', 0.02, when);
+  if (!soundEl.checked || !AC || AC.state !== 'running') return;
+  const t = AC.currentTime + when, out = AC.createGain();
+  out.gain.value = 0.75; out.connect(chimeBus());
+  const ring = dur * 3.2; // 쇠는 길게 울림
+  const part = (f, vol, decay) => {
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+    o.connect(g).connect(out); o.start(t); o.stop(t + decay + 0.02);
+  };
+  part(freq, 0.22, ring);                    // 몸통
+  part(freq * 1.003, 0.06, ring * 0.9);      // 살짝 어긋난 몸통 → 이잉 하는 맥놀이
+  // 쇠 막대 배음들. 낮은 음(첫 음 미)은 2.76배 배음이 멜로디 음역(약 900Hz)에 떨어져 다른 음처럼 섞여 들리므로 낮을수록 줄임
+  const low = Math.min(1, Math.max(0.2, (freq - 300) / 300));
+  part(freq * 2.756, 0.12 * low, ring * 0.45);
+  part(freq * 5.404, 0.06 * (0.5 + 0.5 * low), ring * 0.22);
+  part(freq * 8.933, 0.03, ring * 0.1);
+  // 채 소리: 높은 잡음을 아주 짧게 (칭)
+  const n = Math.floor(AC.sampleRate * 0.012), buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+  const src = AC.createBufferSource(), hp = AC.createBiquadFilter(), ng = AC.createGain();
+  src.buffer = buf; hp.type = 'highpass'; hp.frequency.value = 5000; ng.gain.value = 0.1;
+  src.connect(hp).connect(ng).connect(out); src.start(t);
 }
 const sfx = {
   move: d => tone(P[d].note, 0.09, 'triangle', 0.2),
@@ -327,7 +413,8 @@ const sfx = {
   join: () => { tone(523, 0.08); tone(784, 0.12, 'sine', 0.18, 0.08); },
   beep: hi => tone(hi ? 880 : 440, hi ? 0.25 : 0.12, 'sine', 0.2),
   // 스테이지 클리어: 전국노래자랑 합격 실로폰 "딩동댕동댕~" (영상에서 잰 음정: 미4 · 라4 · 도#5 · 미5 · 라5, 약 0.48초 간격, 마지막 음은 길게)
-  clear: () => [329.63, 440, 554.37, 659.26, 880].forEach((f, i) => xylo(f, i * 0.3, i === 4 ? 1.4 : 0.5)),
+  // 딩동댕동댕: 원본 영상과 같은 음 시작 시점(초) — 약 0.47초 간격
+  clear: () => [329.63, 440, 554.37, 659.26, 880].forEach((f, i) => xylo(f, [0, 0.49, 0.97, 1.43, 1.89][i], i === 4 ? 1.4 : 0.5)),
   star: () => [880, 1175, 1568].forEach((f, i) => tone(f, 0.12, 'triangle', 0.2, i * 0.06)),
   freeze: () => { tone(1320, 0.3, 'sine', 0.15); tone(990, 0.4, 'sine', 0.12, 0.08); },
   boost: () => [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.07, 'square', 0.06, i * 0.05)),
@@ -769,6 +856,7 @@ function setState(s) {
 }
 function toLobby() {
   resumeClock();
+  stopCountVoice();
   state = 'lobby'; // 배치(협동/대결)를 먼저 대기 화면 기준으로
   loadStage(0);
   stageTimes = [];
@@ -1267,7 +1355,7 @@ let L = {};
 //  fit: 화면 크기 % — 모니터가 가장자리를 잘라먹을 때(오버스캔) 줄여서 안쪽에 그림
 const RATIOS = { auto: 0, square: 1, '4:3': 4 / 3, '16:9': 16 / 9 };
 const RATIO_NAME = { auto: '창 전체', square: '1:1', '4:3': '4:3', '16:9': '16:9' };
-let aspect = 'auto', fit = 100;
+let aspect = 'square', fit = 100; // 기본 화면 비율 1:1 (설정에서 바꾸면 이 PC에 저장된 값이 우선)
 try {
   const a = localStorage.getItem('maze-aspect'); if (a in RATIOS) aspect = a;
   const f = +localStorage.getItem('maze-fit'); if (f >= 60 && f <= 100) fit = f;
@@ -3045,7 +3133,7 @@ function drawChar(t, g) {
   }
   // 볼: 평소엔 바라보는 쪽으로 살짝 따라감. 감전 중(네온)엔 > < 눈처럼 얼굴 가운데 기준 + 더 밝은 핑크로 발그레하게
   const shocked = C.neon && char.net, bx0 = shocked ? 0 : lx, by0 = shocked ? 0 : ly;
-  if (C.neon) for (const s of [-1, 1]) blushHatch(ctx, bx0 + s * r * 0.55, by0 + r * 0.22, r * 0.13, r * 0.08, '#FF7AD9'); // 네온: QR 캐릭터와 같은 밝은 핑크 빗살 (평소·감전 모두)
+  if (C.neon || C.print) for (const s of [-1, 1]) blushHatch(ctx, bx0 + s * r * 0.55, by0 + r * 0.22, r * 0.13, r * 0.08, blushColor()); // 네온·크림: QR 캐릭터와 같은 빗살 볼터치
   else { ctx.fillStyle = 'rgba(255,107,107,.35)'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(bx0 + s * r * 0.55, by0 + r * 0.22, r * 0.13, r * 0.08, 0, 0, Math.PI * 2); ctx.fill(); } }
   ctx.restore();
   };
@@ -3856,6 +3944,8 @@ function qrDots(ox, oy, m, ink, o = {}) {
   }
 }
 // 빗살무늬 볼터치: 둥근 볼 대신 짧은 사선 세 줄 (/ / /, 가운데가 가장 김). g = 그릴 캔버스, (x, y) 볼 가운데, w·h 볼 크기
+// 빗살 볼터치 색: 네온 = 밝은 형광 핑크, 크림 = 미색 종이에 어울리는 따뜻한 딸기 핑크
+const blushColor = () => C.print ? '#EF5B86' : '#FF7AD9';
 function blushHatch(g, x, y, w, h, color) {
   g.save(); g.strokeStyle = color; g.lineCap = 'round'; g.lineWidth = Math.max(1, h * 0.38);
   g.beginPath();
@@ -3889,7 +3979,7 @@ function qrChar(g, cx, cy, R, bg) {
   // 눈 + 볼 (정면, 살짝 위)
   g.fillStyle = C.charEye;
   for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * r * 0.32, cy - r * 0.1, r * 0.11, r * 0.16, 0, 0, Math.PI * 2); g.fill(); }
-  if (C.neon) for (const s of [-1, 1]) blushHatch(g, cx + s * r * 0.55, cy + r * 0.22, r * 0.14, r * 0.09, '#FF7AD9'); // 네온: 밝은 핑크 빗살 볼터치
+  if (C.neon || C.print) for (const s of [-1, 1]) blushHatch(g, cx + s * r * 0.55, cy + r * 0.22, r * 0.14, r * 0.09, blushColor()); // 네온·크림: 빗살 볼터치
   else { g.fillStyle = 'rgba(255,107,107,.45)'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * r * 0.55, cy + r * 0.22, r * 0.14, r * 0.09, 0, 0, Math.PI * 2); g.fill(); } }
   g.restore();
 }
@@ -4153,11 +4243,12 @@ function drawCountdown(t) {
   const pw = infoH ? u * 0.62 : u * 0.42;
   const b = panel(pw, topH + (infoH ? infoH + u * 0.045 : 0));
   text(`STAGE ${stageIdx + 1} · ${STAGES[stageIdx].name}`, W / 2, b.y + u * 0.06, u * 0.036, C.ink, 800);
-  const n = 3 - Math.floor(el / 800);
-  const k = (el % 800) / 800;
+  const STEP = countStep(), GO = STEP * 3; // 숫자 간격 (크림은 녹음 박자에 맞춰 조금 김)
+  const n = 3 - Math.floor(el / STEP);
+  const k = (el % STEP) / STEP;
   const label = n > 0 ? String(n) : '출발!';
   ctx.save();
-  ctx.globalAlpha = n > 0 ? 1 - k * 0.6 : 1 - clamp((el - 2400) / 500, 0, 1);
+  ctx.globalAlpha = n > 0 ? 1 - k * 0.6 : 1 - clamp((el - GO - GO_HOLD + 300) / 300, 0, 1); // 출발!은 잠깐 머물다 사라짐
   text(label, W / 2, b.y + u * 0.18, u * (n > 0 ? 0.15 - k * 0.03 : 0.09), n > 0 ? C.ink : C.good, 900);
   ctx.restore();
   if (infoH) {
@@ -4186,14 +4277,19 @@ function drawCountdown(t) {
       }
     }
   }
-  if (n !== lastBeep) { lastBeep = n; sfx.beep(n <= 0); }
-  if (el >= 2400 && state === 'countdown') {
+  if (n !== lastBeep) {
+    lastBeep = n;
+    if (n === 3) voiceCount = playCountVoice();
+    if (!voiceCount) sfx.beep(n <= 0);
+  }
+  if (el >= GO + GO_HOLD && state === 'countdown') { // '출발!' 뒤 잠깐 쉬었다가 시작 (목소리 '출발'이 끝날 때쯤)
     stageStart = now();
     queue = [];
     state = 'play'; stateT = now(); post('/phase', { phase: 'play' });
   }
 }
-let lastBeep = null;
+const GO_HOLD = 700; // '출발!'이 뜬 뒤 실제로 움직일 수 있을 때까지 기다리는 시간(ms)
+let lastBeep = null, voiceCount = false; // voiceCount: 이번 카운트다운은 목소리로 세는 중
 
 function drawClear(t) {
   const el = t - stateT, u = L.u;
