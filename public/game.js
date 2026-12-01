@@ -3469,7 +3469,9 @@ function modeBadge(label, isItem, x, y, u, hoverable = true) {
 
 function drawLobby(t) {
   dim(0.55);
-  for (const d of DIRS) drawCard(d, t); // 방향 판은 어둡게 덮지 않음 (누가 들어왔는지 잘 보이게)
+  // 방향 판은 어둡게 덮지 않음 (누가 들어왔는지 잘 보이게).
+  // 대결은 화면 상하좌우 방향 판 없음 (팀마다 왼쪽 세로줄 방향 칸만 씀, 사용자 결정)
+  if (!vsOn()) for (const d of DIRS) drawCard(d, t);
   const w = Math.min(L.area.w * (L.square ? 1 : 1.05), L.u * 1.05, W - L.pad * 2);
   // 1:1 화면은 옆 칸 사이에 안내판이 들어가야 해서 폭이 좁음 → 안내판 속 글자·QR을 폭에 맞춰 같이 줄임
   const u = L.square ? L.u * Math.min(1, w / (L.u * 0.95)) : L.u;
