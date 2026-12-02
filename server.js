@@ -118,10 +118,25 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 
 // ---------- 보안: 운영자 전용 요청 구분 ----------
 const ADMIN_ONLY = new Set(['/reset', '/phase', '/sim', '/shutdown', '/net']);
+// 'localhost:3000' 처럼 이 PC를 가리키는 주소인지 (포트는 무시)
+function isLocalHostName(h) {
+  const host = String(h || '').toLowerCase().replace(/:\d+$/, '');
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+}
 function isLocalAdmin(req) {
   const ip = req.socket.remoteAddress || '';
   const loopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
   const viaTunnel = !!(req.headers['cf-connecting-ip'] || req.headers['cf-ray']);
+  // 이 PC 브라우저에서 연 '다른 웹사이트'가 몰래 localhost로 요청하는 것 막기:
+  //  - Host가 localhost가 아니면 거절 (DNS 리바인딩 방지)
+  //  - 브라우저는 POST에 Origin을 붙임 → 게임 화면(localhost)에서 온 것만 허용
+  if (!isLocalHostName(req.headers.host)) return false;
+  const origin = req.headers.origin;
+  if (origin !== undefined) {
+    let oh = null;
+    try { oh = new URL(origin).host; } catch (e) {}
+    if (!oh || !isLocalHostName(oh)) return false;
+  }
   return loopback && !viaTunnel;
 }
 
@@ -180,10 +195,19 @@ function localIPs() {
   return ips.sort((a, b) => score(a) - score(b)).map(x => x.ip);
 }
 
-function readBody(req, cb) {
+function readBody(req, res, cb) {
   let body = '';
   req.on('data', c => { body += c; if (body.length > 4000) req.destroy(); });
-  req.on('end', () => { try { cb(JSON.parse(body || '{}')); } catch (e) { cb({}); } });
+  req.on('end', () => {
+    let m = {};
+    try { m = JSON.parse(body || '{}'); } catch (e) {}
+    if (!m || typeof m !== 'object') m = {}; // 'null'·숫자 같은 본문도 빈 요청으로
+    try { cb(m); }
+    catch (e) {
+      console.error('[요청 오류]', e.message);
+      try { if (!res.headersSent) res.writeHead(500); res.end(); } catch (_) {}
+    }
+  });
 }
 
 function json(res, code, obj) {
@@ -203,7 +227,16 @@ const MIME = {
 };
 
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://x');
+  // 혹시 놓친 오류가 있어도 요청 하나 때문에 서버 전체가 꺼지지 않게
+  try { handle(req, res); }
+  catch (e) {
+    console.error('[요청 오류]', e.message);
+    try { if (!res.headersSent) res.writeHead(500); res.end(); } catch (_) {}
+  }
+});
+function handle(req, res) {
+  let url;
+  try { url = new URL(req.url, 'http://x'); } catch (e) { res.writeHead(400); res.end(); return; }
   const p = url.pathname;
 
   if (p === '/events') {
@@ -226,7 +259,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === 'POST') {
-    return readBody(req, m => {
+    return readBody(req, res, m => {
       const pid = typeof m.pid === 'string' ? m.pid.slice(0, 40) : null;
 
       if (p === '/join') {
@@ -384,7 +417,11 @@ const server = http.createServer((req, res) => {
   }
 
   const rel = p === '/' ? '/index.html' : p === '/pad' ? '/pad.html' : p;
-  const file = path.normalize(path.join(PUBLIC_DIR, decodeURIComponent(rel)));
+  // 깨진 주소(%E0%A4%A)나 %00이 섞인 주소는 오류로 서버가 꺼지지 않게 바로 거절
+  let decoded;
+  try { decoded = decodeURIComponent(rel); } catch (e) { res.writeHead(400); res.end(); return; }
+  if (decoded.includes('\0')) { res.writeHead(400); res.end(); return; }
+  const file = path.normalize(path.join(PUBLIC_DIR, decoded));
   // public 폴더 바깥 파일은 절대 내보내지 않음 (예: ../server.js, ../public2/...)
   if (file !== PUBLIC_DIR && !file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); res.end(); return; }
   fs.readFile(file, (err, data) => {
@@ -392,7 +429,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(data);
   });
-});
+}
 
 server.listen(PORT, () => { // 호스트 미지정 = IPv4/IPv6 모두 수신 (localhost가 ::1로 풀려도 접속됨)
   const ips = localIPs();
