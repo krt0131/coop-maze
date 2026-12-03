@@ -442,7 +442,9 @@ function loadStage(i) {
   let k = Math.floor(Math.random() * pool.length);
   if (pool.length > 1 && k === lastPick[i]) k = (k + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length;
   lastPick[i] = k;
-  const map = pool[k];
+  // 판마다 미로를 상하·좌우로 무작위 반전 → 출발 위치가 네 귀퉁이 쪽으로 바뀌어 특정 방향 담당만 많이 움직이지 않게
+  const flipX = Math.random() < 0.5, flipY = Math.random() < 0.5;
+  const map = (flipY ? [...pool[k]].reverse() : pool[k]).map(r => flipX ? [...r].reverse().join('') : r);
   // 갈래길을 무작위로 뚫다 보면 아이템 둘 자리가 모자랄 때가 있어서, 그럴 땐 몇 번 다시 뚫어 봄
   for (let attempt = 0; attempt < 30; attempt++) {
     const grid = map.map(r => [...r]);
