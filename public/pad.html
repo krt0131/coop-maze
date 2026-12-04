@@ -227,6 +227,49 @@
     #pad .status { font-size:15px !important; }
     #startBtn small { font-size:13px !important; }
   }
+  /* 테마 고르기: 알약 대신 칸막이로 나눈 한 줄 (테마 | 크림 | 네온) */
+  #themeSel { gap:12px; }
+  #themeSel span { margin:0; padding:0; }
+  #themeSel .seg { display:flex; border:1px solid rgba(255,255,255,.45); border-radius:4px; overflow:hidden; }
+  html[data-theme] #themeSel button { border:0; border-radius:0; background:transparent; padding:7px 14px; }
+  html[data-theme] #themeSel button + button { border-left:1px solid rgba(255,255,255,.45); }
+  html[data-theme="neon"] #themeSel .seg { border-color:rgba(127,140,255,.5); background:rgba(11,19,48,.85); }
+  html[data-theme="neon"] #themeSel button + button { border-left-color:rgba(127,140,255,.5); }
+  html[data-theme="neon"] #themeSel button.sel { background:var(--c); color:#020711; box-shadow:none; }
+  html[data-theme="classic"] #themeSel { color:var(--pi); }
+  html[data-theme="classic"] #themeSel .seg { border:1.5px solid var(--ink); background:var(--paper); }
+  html[data-theme="classic"] #themeSel button { color:var(--ink); }
+  html[data-theme="classic"] #themeSel button + button { border-left:1.5px solid var(--ink); }
+  html[data-theme="classic"] #themeSel button.sel { background:var(--ink); color:var(--paper); }
+  /* 네온 폰 테두리: 인게임 화면 틀과 같은 모양 (왼위·오아래 깎임), 내 방향 색 */
+  #edge { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; display:none; }
+  html[data-theme="neon"] #edge { display:block; }
+  #edge polygon { fill:none; stroke:var(--c); stroke-width:2.5; stroke-linejoin:miter; filter:drop-shadow(0 0 4px var(--c)); }
+  /* 네온 세기 막대: 칸칸이 켜지는 빛 막대 + 빛나는 기준선 */
+  html[data-theme="neon"] #meter { border-radius:3px; border:1px solid color-mix(in srgb, var(--c) 55%, transparent);
+    background:repeating-linear-gradient(90deg, transparent 0 9px, rgba(127,140,255,.16) 9px 10px), rgba(6,12,32,.92);
+    box-shadow:0 0 10px color-mix(in srgb, var(--c) 35%, transparent), inset 0 0 8px rgba(0,0,0,.6); }
+  html[data-theme="neon"] #meterFill { border-radius:0; box-shadow:none;
+    background:repeating-linear-gradient(90deg, var(--c) 0 8px, transparent 8px 10px);
+    filter:drop-shadow(0 0 4px var(--c)) drop-shadow(0 0 8px var(--c)); }
+  html[data-theme="neon"] #meterLine { width:2px; background:#fff; box-shadow:0 0 4px #fff, 0 0 10px var(--c); }
+  /* 네온 '게임 중!' 안내: 알약 없이 글자만 */
+  html[data-theme="neon"] #pad .status { background:none; border:0; border-radius:0; padding:0 !important; }
+  /* 흔드는 폰 선 그림 (게임 화면의 그림과 같은 모양) */
+  .shk { width:1.2em; height:1.2em; vertical-align:-0.22em; margin-right:.35em; overflow:visible;
+    fill:none; stroke:currentColor; stroke-width:.09; stroke-linecap:round; stroke-linejoin:round; }
+  .shk .dot { fill:currentColor; stroke:none; }
+  /* 네온 큰 화살표: 글꼴 화살표 대신 머리가 뾰족한 그림 */
+  .arw { width:.92em; height:.92em; vertical-align:middle; overflow:visible; fill:currentColor;
+    filter:drop-shadow(0 0 8px var(--c)) drop-shadow(0 0 22px var(--c)); }
+  #bigArrow.two .arw { margin:0 .04em; }
+  /* 네온 '방향 바꾸기': 알약 없이 밑줄 글자 */
+  html[data-theme="neon"] #change { background:none; border:0; border-radius:0; padding:6px 4px; text-decoration:underline; text-underline-offset:5px; text-decoration-thickness:1px; text-decoration-color:rgba(127,140,255,.8); }
+  /* 크림: 바탕은 방향 색을 종이색과 섞어 채도를 낮춤, '게임 중!' 상자 없이 글자만, '방향 바꾸기'는 밑줄 글자 */
+  html[data-theme="classic"] #pad { background:var(--padbg, var(--c)); }
+  html[data-theme="classic"] #pad .status { background:none; border:0; border-radius:0; padding:0 !important; color:var(--pi); }
+  html[data-theme="classic"] #change { background:none; border:0; border-radius:0; padding:6px 4px; color:var(--pi); text-decoration:underline; text-underline-offset:5px; text-decoration-thickness:1.5px; }
+  html[data-theme="neon"] .shk { color:var(--c); filter:drop-shadow(0 0 4px var(--c)); }
 </style>
 </head>
 <body>
@@ -249,6 +292,7 @@
 </section>
 
 <section id="pad" class="screen">
+  <svg id="edge" aria-hidden="true"></svg>
   <div class="top">
     <div class="role" id="role"></div>
     <div class="status" id="status">친구들을 기다리는 중</div>
@@ -264,7 +308,7 @@
     <button id="motionBtn">📳 흔들기 켜기</button>
     <div id="modeSel"><button data-mode="normal">일반전</button><button data-mode="item">🎁 아이템전</button></div>
     <div id="modeHint"></div>
-    <div id="themeSel"><span>테마</span><button data-theme="classic">크림</button><button data-theme="neon">네온</button></div>
+    <div id="themeSel"><span>테마</span><div class="seg"><button data-theme="classic">크림</button><button data-theme="neon">네온</button></div></div>
     <button id="startBtn">지금 시작<small id="startSub"></small></button>
     <button id="change">방향 바꾸기</button>
   </div>
@@ -313,11 +357,13 @@ const THEME_COLOR = {
   classic: { up:'#FF4F7B', right:'#FFC21A', down:'#12A06A', left:'#2D6BFF' }, // 리소 인쇄 잉크
   neon:  { up:'#FF8FB7', right:'#F2B33A', down:'#4CF0C4', left:'#A77BFF' },
 };
-// 크림 테마: 방향 색 화면 위 글자색 (노랑·분홍·초록은 먹색, 파랑은 종이색)
-const CLASSIC_INK = { up:'#1E1B18', right:'#1E1B18', down:'#1E1B18', left:'#FBF7EE' };
+// 크림 테마: 방향 색 화면 위 글자색 (바탕을 종이색과 섞어 밝아졌으므로 파랑도 먹색이 더 잘 읽힘)
+const CLASSIC_INK = { up:'#1E1B18', right:'#1E1B18', down:'#1E1B18', left:'#1E1B18' };
 // 테마별 방향 색 화면 위 글자색 (없으면 흰색)
 const DIR_INK = { classic: CLASSIC_INK };
 const THEME_BAR = { classic:'#1E1B18', neon:'#020711' };
+// 크림 폰 바탕: 방향 색을 종이색(#EFE6D2)과 섞어 덜 쨍하게
+const mixHex = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * t + parseInt(b.substr(i, 2), 16) * (1 - t)).toString(16).padStart(2, '0')).join('');
 const dirColor = d => (THEME_COLOR[theme] || {})[d] || INFO[d].color;
 function applyTheme(t) {
   theme = THEME_BAR[t] ? t : 'classic';
@@ -389,22 +435,31 @@ for (const b of $('teamSel').children) {
   b.addEventListener('click', () => { buzz(10); pickTeam = b.dataset.team; pend = []; renderChoose(); });
 }
 
+// 흔드는 폰 선 그림: 살짝 기운 폰 + 양옆 흔들림 호 두 겹 (game.js shakePhoneIcon 과 같은 모양)
+const SHAKE_ICON = '<svg class="shk" viewBox="-1 -1 2 2" aria-hidden="true"><g transform="rotate(-12.6)"><rect x="-.36" y="-.68" width=".72" height="1.36" rx=".14"/><path d="M-.1 -.52H.1"/><circle class="dot" cx="0" cy=".5" r=".06"/></g><path d="M.544 -.297A.62 .62 0 0 1 .544 .297M.785 -.351A.86 .86 0 0 1 .785 .351M-.544 -.297A.62 .62 0 0 0 -.544 .297M-.785 -.351A.86 .86 0 0 0 -.785 .351"/></svg>';
+// 네온 큰 화살표 그림: 기존 글꼴 화살표 모양(굵은 꺾쇠 머리, 날개 끝은 세로로 자름) 그대로, 머리 끝만 뾰족하게. 방향만큼 돌림
+const ARW_ROT = { up:0, right:90, down:180, left:-90 };
+const arrowHTML = d => theme === 'neon'
+  ? `<svg class="arw" viewBox="-96 0 438 438" aria-hidden="true" style="transform:rotate(${ARW_ROT[d]}deg)"><polygon points="123,0 246,150 166,150 166,438 80,438 80,150 0,150"/></svg>`
+  : INFO[d].arrow;
 function renderPad() {
   const i = INFO[myDir];
   const vs = !!myTeam, two = myDirs.length === 2;
   const col = vs ? TEAMC[myTeam].color : dirColor(myDir);
   document.documentElement.style.setProperty('--c', col);
   document.documentElement.style.setProperty('--pi', !vs && DIR_INK[theme] ? DIR_INK[theme][myDir] : '#fff');
-  document.querySelector('meta[name=theme-color]').content = theme === 'classic' ? col : THEME_BAR[theme];
+  const padBg = theme === 'classic' ? mixHex(col, '#EFE6D2', 0.68) : col;
+  document.documentElement.style.setProperty('--padbg', padBg);
+  document.querySelector('meta[name=theme-color]').content = theme === 'classic' ? padBg : THEME_BAR[theme];
   for (const b of $('themeSel').querySelectorAll('button')) b.classList.toggle('sel', b.dataset.theme === theme);
   const v = myDirs.find(d => VERT.includes(d)), h = myDirs.find(d => HORI.includes(d));
   const names = myDirs.map(d => `${INFO[d].arrow} ${INFO[d].label}`).join(' + ');
   $('role').textContent = vs ? `${TEAMC[myTeam].name} · ${names} 담당` : `나는 ${i.label} 담당`;
   $('bigArrow').classList.toggle('two', two);
-  $('bigArrow').textContent = two ? INFO[v].arrow + INFO[h].arrow : i.arrow;
-  $('guide').textContent = two
+  $('bigArrow').innerHTML = two ? arrowHTML(v) + arrowHTML(h) : arrowHTML(myDir);
+  $('guide').innerHTML = two
     ? (motionSeen ? `위아래로 흔들면 ${INFO[v].arrow} · 좌우로 흔들면 ${INFO[h].arrow}` : `화면을 ${INFO[v].arrow} 또는 ${INFO[h].arrow} 쪽으로 밀어요`)
-    : (motionSeen ? '📳 폰을 흔들면\n한 칸 움직여요!' : `화면을 ${i.to} 쓱 밀어요`);
+    : (motionSeen ? SHAKE_ICON + '폰을 흔들면\n한 칸 움직여요!' : `화면을 ${i.to} 쓱 밀어요`);
   if (netOn) {
     const shock = theme === 'neon'; // 네온 테마는 그물 대신 감전
     $('bigArrow').textContent = shock ? '⚡' : '🕸';
@@ -743,6 +798,16 @@ async function poll() {
   }
   setTimeout(poll, 1000);
 }
+// ---------- 네온 폰 테두리: 인게임 화면처럼 왼위·오아래만 45° 깎고 왼아래·오위는 직각, 내 방향 색 한 가지 ----------
+function drawEdge() {
+  const W = innerWidth, H = innerHeight, m = 8, c = 26;
+  const pts = [[m + c, m], [W - m, m], [W - m, H - m - c], [W - m - c, H - m], [m, H - m], [m, m + c]];
+  $('edge').setAttribute('viewBox', `0 0 ${W} ${H}`);
+  $('edge').innerHTML = `<polygon points="${pts.map(p => p.join(',')).join(' ')}"/>`;
+}
+drawEdge();
+addEventListener('resize', drawEdge);
+
 poll();
 </script>
 </body>
