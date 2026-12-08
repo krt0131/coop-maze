@@ -1899,6 +1899,11 @@ function drawMaze(t) {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 0.45 + 0.55 * a;
     ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fillStyle = p.color; ctx.fill();
+    if (!add) { // 크림: 원래 색보다 조금 진한 테두리를 연하게 둘러 종이 위에서 또렷하게
+      const dk = rgb.split(',').map(v => Math.round(v * 0.72)).join(',');
+      ctx.globalAlpha = 0.55 * (0.45 + 0.55 * a);
+      ctx.lineWidth = Math.max(1, r * 0.3); ctx.strokeStyle = `rgb(${dk})`; ctx.stroke();
+    }
     ctx.globalAlpha = (0.3 + 0.6 * a) * tw;
     ctx.beginPath(); ctx.arc(px, py, r * 0.45, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
     ctx.globalAlpha = 1;
@@ -1945,11 +1950,13 @@ function rgbOf(hex) { const n = parseInt(hex.slice(1), 16); return `${n >> 16 & 
 // 블랙홀: 비스듬히 누운 강착원반(뒤쪽 절반 → 검은 사건의 지평선 → 앞쪽 절반) + 위로 휘어 보이는 빛 고리
 // + 빨려 들어가는 빛 알갱이. 원반은 한쪽이 더 밝게(도는 방향 쪽) 천천히 돌아감
 function drawBlackHole(x, y, cs, t, color) {
-  const rgb = rgbOf(color), tilt = -0.32, rx = cs * 0.47, ry = cs * 0.15, core = cs * 0.17;
+  // 크림(종이) 바탕: 네온처럼 밝은 빛이 맴돌게. 하얀 빛이 종이에 묻히지 않도록 보라 번짐만 조금 진하게
+  const paper = !C.dark, rgb = rgbOf(color);
+  const tilt = -0.32, rx = cs * 0.47, ry = cs * 0.15, core = cs * 0.17;
   ctx.save(); ctx.translate(x, y);
   // 주변이 살짝 어두워지며 빨려 드는 느낌
   const halo = ctx.createRadialGradient(0, 0, core, 0, 0, cs * 0.6);
-  halo.addColorStop(0, `rgba(${rgb},.35)`); halo.addColorStop(0.55, `rgba(${rgb},.12)`); halo.addColorStop(1, `rgba(${rgb},0)`);
+  halo.addColorStop(0, `rgba(${rgb},${paper ? .5 : .35})`); halo.addColorStop(0.55, `rgba(${rgb},${paper ? .2 : .12})`); halo.addColorStop(1, `rgba(${rgb},0)`);
   ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, cs * 0.6, 0, Math.PI * 2); ctx.fill();
   // 원반 한 조각씩: 도는 방향 쪽이 밝음
   const spin = t / 420;
@@ -1960,7 +1967,8 @@ function drawBlackHole(x, y, cs, t, color) {
       const a0 = from + (to - from) * i / N, a1 = from + (to - from) * (i + 1) / N;
       const bright = 0.5 + 0.5 * Math.cos((a0 + a1) / 2 - spin);
       for (const [k, w, al] of [[1, 0.11, 0.35], [0.82, 0.07, 0.9]]) {
-        ctx.strokeStyle = bright > 0.75 ? `rgba(255,244,230,${al * bright})` : `rgba(${rgb},${al * (0.35 + 0.65 * bright)})`;
+        ctx.strokeStyle = bright > (paper ? 0.92 : 0.75) ? `rgba(${paper ? "222,208,255" : "255,244,230"},${al * bright})`
+          : `rgba(${rgb},${al * (paper ? 0.6 + 0.4 * bright : 0.35 + 0.65 * bright)})`;
         ctx.lineWidth = Math.max(1, cs * w);
         ctx.beginPath(); ctx.ellipse(0, 0, rx * k, ry * k, 0, a0, a1); ctx.stroke();
       }
@@ -1970,7 +1978,7 @@ function drawBlackHole(x, y, cs, t, color) {
   disk(Math.PI, Math.PI * 2);           // 뒤쪽 절반 (지평선 뒤로 숨는 쪽)
   // 위로 휘어 보이는 빛 고리 (중력 렌즈)
   ctx.save();
-  ctx.strokeStyle = `rgba(${rgb},.55)`; ctx.lineWidth = Math.max(1, cs * 0.05);
+  ctx.strokeStyle = `rgba(${rgb},${paper ? .75 : .55})`; ctx.lineWidth = Math.max(1, cs * 0.05);
   ctx.beginPath(); ctx.arc(0, 0, core * 1.45, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
   ctx.strokeStyle = 'rgba(255,248,236,.85)'; ctx.lineWidth = Math.max(1, cs * 0.022);
   ctx.beginPath(); ctx.arc(0, 0, core * 1.18, 0, Math.PI * 2); ctx.stroke();
@@ -1989,11 +1997,24 @@ function drawBlackHole(x, y, cs, t, color) {
   ctx.restore();
 }
 
-// 화이트홀: 하얀 핵 + 바깥으로 휘감기며 도는 소용돌이 팔 + 소용돌이를 타고 흘러나가는 빛 알갱이 + 옅게 퍼지는 고리
+// 크림: 네온과 똑같은 그림을 투명한 따로 캔버스에 빛 더하기(lighter)로 그린 뒤, 종이 위에 그대로 올림
+// (크림 바탕에 바로 빛 더하기를 하면 하얗게 날아가므로)
+let whOff = null;
 function drawWhiteHole(x, y, cs, t, color) {
+  if (C.dark) return drawWhiteHoleArt(x, y, cs, t, color);
+  const m = ctx.getTransform(), sc = Math.hypot(m.a, m.b) || 1, S = Math.ceil(cs * 1.2), P = Math.ceil(S * sc);
+  if (!whOff) whOff = document.createElement('canvas');
+  if (whOff.width !== P) { whOff.width = P; whOff.height = P; }
+  const o = whOff.getContext('2d'), main = ctx;
+  o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, P, P); o.setTransform(sc, 0, 0, sc, 0, 0);
+  ctx = o;
+  try { drawWhiteHoleArt(S / 2, S / 2, cs, t, color); } finally { ctx = main; }
+  ctx.drawImage(whOff, x - S / 2, y - S / 2, S, S);
+}
+function drawWhiteHoleArt(x, y, cs, t, color) {
   const rgb = rgbOf(color);
   ctx.save(); ctx.translate(x, y);
-  ctx.globalCompositeOperation = C.dark ? 'lighter' : 'source-over';
+  ctx.globalCompositeOperation = 'lighter';
   const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, cs * 0.55);
   glow.addColorStop(0, `rgba(${rgb},.45)`); glow.addColorStop(1, `rgba(${rgb},0)`);
   ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, cs * 0.55, 0, Math.PI * 2); ctx.fill();
@@ -2041,8 +2062,6 @@ function drawWhiteHole(x, y, cs, t, color) {
   cg.addColorStop(0, '#FFFFFF'); cg.addColorStop(0.6, '#FFFFFF'); cg.addColorStop(1, `rgba(${rgb},.0)`);
   ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, 0, cs * 0.16 * pulse, 0, Math.PI * 2); ctx.fill();
   ctx.globalCompositeOperation = 'source-over';
-  // 밝은 바닥(크림)에서도 보이게 가는 테두리
-  if (!C.dark) { ctx.strokeStyle = `rgba(${rgb},.9)`; ctx.lineWidth = Math.max(1, cs * 0.025); ctx.beginPath(); ctx.arc(0, 0, cs * 0.12 * pulse, 0, Math.PI * 2); ctx.stroke(); }
   ctx.restore();
 }
 
@@ -2169,6 +2188,8 @@ function holeBeam(bx, by, mx, my, wx, wy, cs, t, color) {
   const Q = u => [(1 - u) * (1 - u) * bx + 2 * (1 - u) * u * mx + u * u * wx, (1 - u) * (1 - u) * by + 2 * (1 - u) * u * my + u * u * wy];
   const Nm = u => { const dx = 2 * (1 - u) * (mx - bx) + 2 * u * (wx - mx), dy = 2 * (1 - u) * (my - by) + 2 * u * (wy - my), l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; };
   const add = !C.print, gap = 0.04 + 0.03 * Math.sin(t / 420), rgb = rgbOf(color);
+  // 크림(종이): 하얀 심이 안 보이므로 짙은 같은 색 심, 끝까지 덜 흐려지게
+  const paper = !C.dark, dk = rgb.split(',').map(v => Math.round(v * 0.55)).join(','), tail = paper ? 0.4 : 0.1;
   const R = rand(Math.floor(t / 90) * 131 + 7), glitchOn = R() < 0.5;
   ctx.save();
   if (add) ctx.globalCompositeOperation = 'lighter';
@@ -2190,7 +2211,7 @@ function holeBeam(bx, by, mx, my, wx, wy, cs, t, color) {
       L.push([px + nx * (w + off), py + ny * (w + off)]); Rr.push([px - nx * (w - off), py - ny * (w - off)]);
     }
     const [ax, ay] = Q(u0), [ex, ey] = Q(u1), gr = ctx.createLinearGradient(ax, ay, ex, ey);
-    gr.addColorStop(0, `rgba(${col},${str})`); gr.addColorStop(1, `rgba(${col},${0.1 * str})`);
+    gr.addColorStop(0, `rgba(${col},${str})`); gr.addColorStop(1, `rgba(${col},${tail * str})`);
     ctx.fillStyle = gr; ctx.beginPath();
     L.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
     for (let i = Rr.length - 1; i >= 0; i--) ctx.lineTo(Rr[i][0], Rr[i][1]);
@@ -2200,9 +2221,10 @@ function holeBeam(bx, by, mx, my, wx, wy, cs, t, color) {
   for (const [end, u1, str] of [[0, 0.5 - gap, 1], [1, 0.5 + gap, 0.7]]) {
     // 구멍 그림 밑(중심 가까이)에서 시작 → 위에 구멍을 그리면 빛이 원반 가장자리에 바로 붙어서 뻗어 나옴
     const u0 = edgeU(end, cs * 0.12), wm = cs * 0.13 * (0.7 + 0.3 * str);
-    strand(u0, u1, wm * 2.6, 0.15 * str);                           // 바깥 번짐
-    strand(u0, u1, wm, 0.8 * str);                                   // 빛줄기
-    strand(u0, u1, wm * 0.3, 0.75 * str, 0, 1, 0, '255,255,255');   // 밝은 심
+    strand(u0, u1, wm * 2.6, (paper ? 0.25 : 0.15) * str);         // 바깥 번짐
+    strand(u0, u1, wm, (paper ? 1 : 0.8) * str);                     // 빛줄기
+    strand(u0, u1, wm * 0.3, (paper ? 0.9 : 0.75) * str, 0, 1, 0, paper ? dk : '255,255,255'); // 심
+    if (paper) strand(u0, u1, wm * 0.12, 0.85 * str, 0, 0.8, 0, '255,255,255');  // 크림: 심 가운데 가는 하얀 줄
     // 글리치: 가끔 짧은 조각이 옆으로 튀고, 빨강·하늘색으로 어긋남
     if (glitchOn) for (let k = 0, n = 1 + (R() < 0.4 ? 1 : 0); k < n; k++) {
       const a = 0.18 + R() * 0.6, b = a + 0.06 + R() * 0.08, jump = (R() < 0.5 ? -1 : 1) * cs * (0.07 + R() * 0.08);
